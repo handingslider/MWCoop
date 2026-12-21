@@ -60,11 +60,11 @@ BEGIN
       VALUE "FileDescription", "MWCoop launcher: installs, updates and starts the MWCoop co-op mod"
       VALUE "FileVersion", MWV_STR
       VALUE "InternalName", "MWCoopLauncher"
-      VALUE "LegalCopyright", "Open source: https://github.com/Parricidium/MWCoop"
+      VALUE "LegalCopyright", "Open source: https://github.com/handingslider/MWCoop"
       VALUE "OriginalFilename", "MWCoop.exe"
       VALUE "ProductName", "MWCoop - co-op mod for My Winter Car"
       VALUE "ProductVersion", MWV_STR
-      VALUE "Comments", "Fan-made co-op mod for My Winter Car (Amistech Games), not affiliated. Source code and releases: https://github.com/Parricidium/MWCoop"
+      VALUE "Comments", "Fan-made co-op mod for My Winter Car (Amistech Games), not affiliated. Source code and releases: https://github.com/handingslider/MWCoop"
     END
   END
   BLOCK "VarFileInfo"

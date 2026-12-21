@@ -6,7 +6,7 @@
 //  - Cherche My Winter Car : le dossier du lanceur, sinon celui retenu dans mwcoop-lanceur.ini, sinon les
 //    bibliotheques Steam (registre + steamapps\libraryfolders.vdf), sinon l'exe choisi par le joueur. Jeu reconnu :
 //    mywintercar.exe + mywintercar_Data\Managed\Assembly-CSharp.dll. Version du jeu : 1re ligne de changelog.txt.
-//  - A chaque lancement : derniere version publiee sur GitHub (Parricidium/MWCoop, pre-versions comprises). Plus
+//  - A chaque lancement : derniere version publiee sur GitHub (handingslider/MWCoop, pre-versions comprises). Plus
 //    recente que MWCoop\version.txt (ou mod absent) : telechargement du zip, extraction (Unzip, ici meme), copie
 //    dans le dossier du jeu. MWCoop\mwcoop.ini garde les valeurs du joueur (seules les cles nouvelles sont ajoutees) ;
 //    version.txt est copie en dernier. Le lanceur se remplace lui-meme (renomme en .old) puis se relance. Depot sans
@@ -92,7 +92,7 @@ using namespace Gdiplus;
 static int StyledBox(HWND owner, LPCWSTR text, LPCWSTR caption, UINT type);
 #define MessageBoxW(h, t, c, f) StyledBox(h, t, c, f)
 
-static std::wstring g_repo = L"Parricidium/MWCoop";   // (/depot : autre depot, pour tester la mise a jour)
+static std::wstring g_repo = L"handingslider/MWCoop";   // (/depot : autre depot, pour tester la mise a jour)
 // Le jeu (demande de JD, 19/10 : « un switch MSC et MWC a la place de Legacy et Reworked ») : [Lanceur] JeuChoisi=mwc|msc,
 // change en haut a gauche (sous le numero de version) ; le lanceur se relance sur l'autre jeu. Tout ce qui nomme le jeu
 // passe par GM() ; les textes de T() qui disent My Winter Car / mywintercar sont adaptes a la volee (GameSwap).
@@ -1282,7 +1282,7 @@ static bool IsWritableDir(const std::wstring &dir)
 
 // ---------------------------------------------------------------- notes des versions (onglet NOUVEAUTES)
 // Texte de chaque release GitHub : en francais, puis une ligne "---", puis en anglais. Gardees dans
-// <jeu>\MWCoop\notes-maj.json pour les lire hors ligne.
+// <jeu>\MWCoop\notes-maj-<depot>.json pour les lire hors ligne.
 // (depuis 0.92.3, demande de JD : encore une ligne "---" et en russe ; sans : l'anglais en russe)
 // Flux de versions (1.15.0, demande de JD du 24/10 : chaque jeu se met a jour a part). Jusqu'a kLastGlobal, une seule liste
 // (tags vX.Y.Z, un zip avec tout) ; ensuite des tags mwc-X.Y.Z (paquet .mwc), msc-X.Y.Z (.msc), lanceur-X.Y.Z (.lanceur :
@@ -1352,6 +1352,7 @@ static std::wstring CleanNote(const std::wstring &s)
 static std::vector<Note> ParseReleases(const std::string &json)
 {
     std::vector<Note> list;
+    const std::string source = "https://github.com/" + Narrow(g_repo, CP_UTF8) + "/releases/download/";
     for (size_t at = 0;;) {
         size_t p = json.find("\"tag_name\"", at);
         if (p == std::string::npos) break;
@@ -1400,11 +1401,18 @@ static std::vector<Note> ParseReleases(const std::string &json)
             n.en = CleanNote(rest);
             if (n.en.empty()) n.en = n.fr;
         }
+        bool foreign = false, local = false;
         for (size_t k = p; k < end;) {
             size_t u = json.find("\"browser_download_url\"", k);
             if (u == std::string::npos || u >= end) break;
             std::string url = JsonField(json, "browser_download_url", u, end);
             k = u + 20;
+            // Un fork peut encore contenir la liste de releases du dépôt d'origine.
+            if (_strnicmp(url.c_str(), source.c_str(), source.size()) != 0 || url.find("/../") != std::string::npos) {
+                foreign = true;
+                continue;
+            }
+            local = true;
             // (Nightly : paquet en .nightly, un zip sous un autre nom, que les lanceurs d'avant 0.95.2 ne prennent pas ; editeur de
             // carte : .editeur, a part -- 20/10)
             if (url.size() > 8 && !_stricmp(url.c_str() + url.size() - 8, ".editeur")) { if (n.editor.empty()) n.editor = Widen(url); continue; }
@@ -1425,7 +1433,7 @@ static std::vector<Note> ParseReleases(const std::string &json)
         }
         bool draft = json.find("\"draft\": true", p) < end || json.find("\"draft\":true", p) < end;
         if (json.find("\"prerelease\": true", p) < end || json.find("\"prerelease\":true", p) < end || n.ver.find(L"nightly") != std::wstring::npos) n.pre = true;
-        if (!n.ver.empty() && !draft) list.push_back(n);
+        if (!n.ver.empty() && !draft && (!foreign || local)) list.push_back(n);
         at = end;
     }
     return list;
@@ -1438,7 +1446,9 @@ static std::vector<Note> ParseReleases(const std::string &json)
 static DWORD g_relCode, g_relErr;
 static int FetchReleases(std::string &json)
 {
-    std::wstring cache = g_gameDir.empty() ? L"" : g_modRoot + L"MWCoop\\notes-maj.json";
+    std::wstring key = g_repo;
+    for (wchar_t &ch : key) if (!iswalnum(ch) && ch != L'-') ch = L'_';
+    std::wstring cache = g_gameDir.empty() ? L"" : g_modRoot + L"MWCoop\\notes-maj-" + key + L".json";
     DWORD code = 0;
     // ([Lanceur] VersionsEssai=<fichier> : essais, une fausse liste de releases a la place de GitHub -- flux, 1.15.0)
     wchar_t essai[MAX_PATH] = L"";
@@ -1451,6 +1461,10 @@ static int FetchReleases(std::string &json)
     bool got = GetPrivateProfileIntW(L"Lanceur", L"SansApi", 0, g_iniLauncher.c_str()) == 0
                && HttpGet(L"https://api.github.com/repos/" + g_repo + L"/releases?per_page=100", &json, L"", false, &code);   // (100 : quatre flux depuis 1.15.0)
     g_relCode = code; g_relErr = got ? 0 : g_httpErr;
+    // Une liste vide est une réponse valide (fork sans publication).
+    if (got && code == 200 && json.find('[') != std::string::npos &&
+        json.find_first_not_of("[] \t\r\n") == std::string::npos)
+        return REL_NONE;
     LaunchLog("versions sur GitHub : %s (code HTTP %lu, erreur WinHTTP %lu)", got ? "recues" : "pas de reponse", code, g_relErr);
     // Sans l'API (GitHub injoignable, ou sa limite de 60 demandes par heure -- partagee par tous ceux qui passent par un
     // meme miroir) : la meme liste, ecrite par make-release a chaque publication dans dist/versions.json du depot, lue par
@@ -3158,7 +3172,7 @@ static std::wstring DiscordUrlBuild()
     for (unsigned char c : kDiscordCodeX) code += (wchar_t)(c ^ 0x5A);
     return L"https://discord" L".gg/" + code;
 #else
-    return L"https://github.com/Parricidium/MWCoop";
+    return L"https://github.com/handingslider/MWCoop";
 #endif
 }
 static const std::wstring g_discordUrl = DiscordUrlBuild();
@@ -7172,7 +7186,7 @@ static void OnButton(int id)
         break;
     case B_LANG: SetLang(g_fr ? L"en" : g_ru ? L"ar" : g_ar ? L"fr" : L"ru"); break;   // FR -> EN -> RU -> AR -> FR
     case B_BUY: ShellOpen(StoreUrl().c_str()); break;
-    case B_GITHUB: ShellOpen(L"https://github.com/Parricidium/MWCoop"); break;
+    case B_GITHUB: ShellOpen(L"https://github.com/handingslider/MWCoop"); break;
     case B_KOFI: ShellOpen(L"https://ko-fi.com/parricidium"); break;
     case B_DISCORD: ShellOpen(kDiscordUrl); break;
     case B_UPDATE: StartUpdate(true); break;

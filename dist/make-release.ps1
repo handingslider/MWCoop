@@ -34,7 +34,7 @@ if ($Nightly -ne ($Version -match 'nightly')) { throw "-Nightly va avec une vers
 if ($Version -notmatch '^\d+\.\d+\.\d+(-nightly\.\d+)?$') { throw "version attendue : X.Y.Z (ou X.Y.Z-nightly.N)" }
 if ($SansAnnonce -and ($Ping -or $Merci -or $Image)) { throw "-SansAnnonce : -Ping, -Merci et -Image ne servent qu'a l'annonce Discord" }
 $root = Split-Path $PSScriptRoot
-$repo = 'Parricidium/MWCoop'
+$repo = 'handingslider/MWCoop'
 $kLastGlobal = '1.15.0'
 $prefix = @{ tout = 'v'; mwc = 'mwc-'; msc = 'msc-'; lanceur = 'lanceur-'; outils = 'outils-' }[$Jeu]
 $tag = "$prefix$Version"
@@ -66,9 +66,7 @@ if ($Publier) {
     # (fichiers non suivis ignores, sauf sous src\ et launcher\, qui seraient compiles dans le paquet)
     $nonSuivis = @(git -C $root ls-files --others --exclude-standard -- src launcher)
     if ($nonSuivis.Count -gt 0) { throw "fichiers non suivis compiles dans le paquet : $($nonSuivis -join ', ')" }
-    # Lien du bouton Discord (fichier local ignore par git, jamais sur GitHub) : sans lui, le lanceur ouvre GitHub (JD, 29/10 :
-    # lanceur-1.16.x compiles depuis un worktree qui ne l'avait pas).
-    if ($Jeu -in 'lanceur', 'tout' -and -not (Test-Path "$root\launcher\discord.local.h")) { throw "launcher\discord.local.h absent : le bouton Discord ouvrirait GitHub (copie-le depuis le depot principal)" }
+    # Le fork utilise le lien GitHub si discord.local.h est absent.
     gh release view $tag --repo $repo 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) { throw "la release $tag existe deja sur GitHub" }
     "Releases GitHub (les 8 dernieres) :"
@@ -88,8 +86,13 @@ $modVer = $Jeu -in 'tout', 'mwc', 'msc'
 $lancVer = $Jeu -in 'tout', 'lanceur'
 if ($modVer) {
     $code = [System.IO.File]::ReadAllText($verCs)
-    if ($code -notmatch 'Text = "[^"]*"') { throw "src\MWCoop\Version.cs : ligne Text = ... introuvable" }
-    Stamp $verCs ($code -replace 'Text = "[^"]*"', "Text = `"$Version`"")
+    $channels = @{msc=@('Summer'); mwc=@('Winter'); tout=@('Summer','Winter')}
+    foreach ($channel in $channels[$Jeu]) {
+        $pattern = $channel + ' = "[^"]*"'
+        if ($code -notmatch $pattern) { throw "Version.cs : $channel introuvable" }
+        $code = $code -replace $pattern, "$channel = `"$Version`""
+    }
+    Stamp $verCs $code
 }
 if ($lancVer) {
     $saved[$verLanc] = [System.IO.File]::ReadAllText($verLanc)
@@ -98,7 +101,7 @@ if ($lancVer) {
 function Unstamp { foreach ($f in @($saved.Keys)) { [System.IO.File]::WriteAllText($f, $saved[$f], (New-Object System.Text.UTF8Encoding ($f -eq $verCs))) } }
 
 try {
-    $out = cmd /c "`"$root\build.cmd`"" 2>&1
+    $out = cmd /c "set MWC_RELEASE_GAME=$Jeu&& call `"$root\build.cmd`"" 2>&1
     if ($LASTEXITCODE -ne 0) { $out | Select-String 'error'; throw "echec de compilation" }
     $ErrorActionPreference = 'Stop'   # apres la compilation : vcvars ecrit sur stderr
     $assets = @()
@@ -294,7 +297,7 @@ $url = "https://github.com/$repo/releases/tag/$tag"
 "Publie : $url"
 
 # ---- pont : a chaque release du lanceur ; et par tout flux quand le dernier pont n'est plus dans les 30 dernieres
-if (-not $Nightly -and $Jeu -ne 'tout') {
+if (-not $Nightly -and $Jeu -ne 'tout' -and -not $SansPont) {
     $recent = @(gh release list --repo $repo --limit 30 --json tagName --jq '.[].tagName')
     $pontVu = @($recent | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' }).Count -gt 0
     if ($Jeu -eq 'lanceur' -and -not $SansPont) { Publish-Pont "$root\build\MWCoop.exe" $Version }

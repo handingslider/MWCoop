@@ -2,8 +2,8 @@
 // Demande de JD (07/10) : un onglet pour les moddeurs, pour savoir ou trouver l'API de MWCoop (MWCoop.CoopApi, 0.43)
 // et sa documentation : ce qu'elle fait, un exemple a copier (par reflexion ou en referencant MWCoop.dll), la DLL dans
 // le dossier du jeu, la doc et le code sur GitHub.
-static const wchar_t *kApiDocUrl = L"https://github.com/Parricidium/MWCoop/blob/main/docs/API.md";
-static const wchar_t *kApiSrcUrl = L"https://github.com/Parricidium/MWCoop/blob/main/src/MWCoop/CoopApi.cs";
+static const wchar_t *kApiDocUrl = L"https://github.com/handingslider/MWCoop/blob/main/docs/API.md";
+static const wchar_t *kApiSrcUrl = L"https://github.com/handingslider/MWCoop/blob/main/src/MWCoop/CoopApi.cs";
 static int g_apiEx;            // exemple montre : 0 par reflexion, 1 reference directe
 static DWORD g_apiCopiedT;     // "Copie !" pendant 2 s
 // (refonte L4 : plus const -- recalcules a chaque image depuis g_pageR, la zone de page fluide ; ancienne interface : valeurs d'avant)

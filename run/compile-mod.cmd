@@ -10,6 +10,9 @@ if not exist "%MANAGED%\UnityEngine.dll" (
     set "GAME_FLAGS=-define:MSC_BUILD"
 )
 if not exist "%MANAGED%\UnityEngine.dll" goto :pasdejeu
+rem Les deux jeux partagent les references. Une release choisit explicitement son flux.
+if /i "%MWC_RELEASE_GAME%"=="msc" set "GAME_FLAGS=-define:MSC_BUILD"
+if /i "%MWC_RELEASE_GAME%"=="mwc" set "GAME_FLAGS="
 set "CSC="
 for /f "tokens=1,2 delims=[]" %%a in ('dotnet --list-sdks') do for /f %%v in ("%%a") do if exist "%%b\%%v\Roslyn\bincore\csc.dll" set "CSC=%%b\%%v\Roslyn\bincore\csc.dll"
 if not defined CSC (

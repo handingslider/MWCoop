@@ -9,12 +9,12 @@
 // -> a mettre dans kMirrors (launcher.cpp) ou, pour les joueurs, dans mwcoop-lanceur.ini : [Lanceur] Miroirs=https://mwcoop.xxx.workers.dev/
 
 const ALLOW = [
-  "https://api.github.com/repos/Parricidium/",
-  "https://github.com/Parricidium/",
-  "https://raw.githubusercontent.com/Parricidium/",
+  "https://api.github.com/repos/handingslider/MWCoop/",
+  "https://github.com/handingslider/MWCoop/",
+  "https://raw.githubusercontent.com/handingslider/MWCoop/",
   "https://objects.githubusercontent.com/",
   "https://release-assets.githubusercontent.com/",
-  "https://codeload.github.com/Parricidium/",
+  "https://codeload.github.com/handingslider/MWCoop/",
   "https://api.github.com/repos/piotrulos/MSCModLoader/",
   "https://github.com/piotrulos/MSCModLoader/",
 ];
