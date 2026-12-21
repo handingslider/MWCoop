@@ -14,6 +14,20 @@ namespace MWCoop
     {
         public static float MinX, MinZ, Size;   // carre du sol du jeu (metres)
         public static bool Ready;
+        public static Texture WallMap { get; private set; }
+        static float nextWallSearch;
+
+        // MSC : réutiliser le poster du salon, même quand son groupe LOD est inactif.
+        static Texture FindWallMap()
+        {
+            var poster = Game.FindAny("YARD/Building/LIVINGROOM/LOD_livingroom/MAP/PerajarviMap");
+            var renderer = poster != null ? poster.GetComponent<Renderer>() : null;
+            var material = renderer != null ? renderer.sharedMaterial : null;
+            if (material != null && material.mainTexture != null) return material.mainTexture;
+            foreach (Texture2D t in Resources.FindObjectsOfTypeAll(typeof(Texture2D)))
+                if (t.name == "perjarvi_road_map") return t;
+            return null;
+        }
         public static float Progress = -1f;
         const float Depth = -80000f;            // (sous le monde : hors de portee des cameras du jeu)
         const int MapLayer = 31;
@@ -61,6 +75,8 @@ namespace MWCoop
 
         static void Clear()
         {
+            WallMap = null; // texture du jeu, ne pas la détruire
+            nextWallSearch = 0;
             forestJob = null;   // (un calcul en cours finit dans le vide : plus lu)
             if (root != null) Object.Destroy(root);
             root = null; midRoot = farRoot = null; Ready = false; Progress = -1f; todo = null; bufs = null; level = 0;
@@ -69,6 +85,22 @@ namespace MWCoop
 
         public static void Update()
         {
+            if (Game.Msc && startAt > 0)
+            {
+                if (WallMap != null) return;
+                float now = Time.realtimeSinceStartup;
+                if (now >= nextWallSearch || now >= startAt)
+                {
+                    nextWallSearch = now + 3f;
+                    WallMap = FindWallMap();
+                    if (WallMap != null)
+                    {
+                        Log.Info("carte MSC : poster " + WallMap.name);
+                        return;
+                    }
+                    if (now >= startAt) Log.Warn("carte MSC : poster absent, carte vectorielle de secours");
+                }
+            }
             if (startAt > 0 && Time.realtimeSinceStartup >= startAt) { startAt = -1; Begin(); }
             if (forestJob != null) { DrainForests(); return; }
             if (todo == null) return;

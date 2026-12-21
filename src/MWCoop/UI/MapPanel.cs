@@ -16,6 +16,16 @@ namespace MWCoop
         static Vector2 center;          // monde (x, z) au centre de la vue
         static float zoom = -1f;        // pixels d'ecran par metre
         static bool dragging; static Vector2 dragFrom;
+        // Calage de perjarvi_road_map (1024²) sur les 1889 points de TRAFFIC/Routes/Highway.
+        // Le poster est étiré horizontalement. En mètres, ses deux axes ont la même échelle.
+        static readonly Rect paper = Rect.MinMaxRect(-1845.4f, -1536.6f, 2328f, 1813.4f);
+        static bool hideOverlays;
+
+        static Rect PaperRect(Rect view)
+        {
+            Vector2 topLeft = ToScreen(view, paper.xMin, paper.yMax);
+            return new Rect(topLeft.x, topLeft.y, paper.width * zoom, paper.height * zoom);
+        }
         static readonly Color32 Forest = new Color32(64, 92, 74, 255);   // (fond : forets, autour du monde)
 
         public static void Update()
@@ -30,10 +40,19 @@ namespace MWCoop
             if (want != Open)
             {
                 Open = want;
-                if (Open) { openedAt = Time.realtimeSinceStartup; WalletPanel.Open = false; CheatPanel.Open = false; CenterOnMe(); }
+                dragging = false;
+                if (Open)
+                {
+                    openedAt = Time.realtimeSinceStartup;
+                    WalletPanel.Open = false; CheatPanel.Open = false;
+                    hideOverlays = false;
+                    if (Game.Msc) zoom = -1f;
+                    CenterOnMe();
+                }
             }
             if (Open && Input.GetKeyDown(KeyCode.C)) CenterOnMe();
             if (Open && Input.GetKeyDown(KeyCode.B)) showJobs = !showJobs;
+            if (Open && MapRender.WallMap != null && Input.GetKeyDown(KeyCode.H)) hideOverlays = !hideOverlays;
             TaxiTick();
         }
 
@@ -165,22 +184,31 @@ namespace MWCoop
             Style.Alpha = 1f - (1f - k) * (1f - k);
             float m = Style.Px(24);
             var panel = new Rect(m, m, Screen.width - 2 * m, Screen.height - 2 * m);
+            Texture poster = MapRender.WallMap;
+            bool paperMap = poster != null;
             Style.Glass(panel, Style.Px(20));
             float pad = Style.Px(18);
             Style.Title(new Rect(panel.x + pad, panel.y + Style.Px(8), panel.width - 2 * pad, Style.Px(40)), Lang.T("CARTE", "MAP"), Style.White, TextAnchor.MiddleLeft, 24);
             Style.Text(new Rect(panel.x + pad, panel.y + Style.Px(8), panel.width - 2 * pad, Style.Px(40)),
-                       Lang.T("Molette : zoom · glisser : déplacer · C : moi · ", "Wheel: zoom · drag: move · C: me · ") + Lang.T("B : boulots · ", "B: jobs · ") + Lang.T("clic droit : marqueur · ", "right-click: marker · ") + Keys.Label(Keys.Map) + Lang.T(" / Échap : fermer", " / Esc: close"), 14, TextAnchor.MiddleRight, Style.Dim, false);
+                       Lang.T("Molette : zoom · glisser : déplacer · C : moi · ", "Wheel: zoom · drag: move · C: me · ") + Lang.T("B : boulots · ", "B: jobs · ") + (paperMap ? Lang.T("H : repères · ", "H: overlays · ") : "") + Lang.T("clic droit : marqueur · ", "right-click: marker · ") + Keys.Label(Keys.Map) + Lang.T(" / Échap : fermer", " / Esc: close"), 14, TextAnchor.MiddleRight, Style.Dim, false);
             var view = new Rect(panel.x + pad, panel.y + Style.Px(52), panel.width - 2 * pad, panel.height - Style.Px(52) - pad);
             // (hors de la carte : le verre du panneau, demande de JD)
-            if (!MapRender.Ready)
+            if (!paperMap && !MapRender.Ready)
             {
                 string pct = MapRender.Progress >= 0f ? " " + Mathf.FloorToInt(MapRender.Progress * 100f) + " %" : "";
                 Style.Text(view, Lang.T("Carte en préparation", "Map being made") + pct + "…", 17, TextAnchor.MiddleCenter, Style.Dim, false);
                 Style.Alpha = 1f;
                 return;
             }
-            if (zoom < 0f) zoom = Mathf.Min(view.width, view.height) / MapRender.Size;
-            float minZoom = Mathf.Min(view.width, view.height) / MapRender.Size * 0.8f, maxZoom = 40f;   // (vectoriel : on peut zoomer loin)
+            float fit = paperMap ? Mathf.Min(view.width / paper.width, view.height / paper.height)
+                                 : Mathf.Min(view.width, view.height) / MapRender.Size;
+            if (zoom < 0f)
+            {
+                zoom = fit;
+                if (paperMap) center = paper.center;
+            }
+            float minZoom = paperMap ? fit : fit * 0.8f, maxZoom = 40f;
+            if (paperMap) zoom = Mathf.Max(zoom, fit);
             // entrees : zoom autour de la souris, glisser
             if (view.Contains(e.mousePosition))
             {
@@ -190,6 +218,7 @@ namespace MWCoop
                     zoom = Mathf.Clamp(zoom * (e.delta.y < 0 ? 1.25f : 0.8f), minZoom, maxZoom);
                     Vector2 after = ToWorld(view, e.mousePosition);
                     center += before - after;
+                    if (paperMap && zoom <= fit) center = paper.center;
                     e.Use();
                 }
                 if (e.type == EventType.MouseDown && e.button == 0) { dragging = true; dragFrom = e.mousePosition; e.Use(); }
@@ -197,27 +226,45 @@ namespace MWCoop
                 if (e.type == EventType.MouseDown && e.button == 1)
                 {
                     Markers.Marker mine = Markers.Mine;
-                    if (mine != null && Vector2.Distance(ToScreen(view, mine.At.x, mine.At.z), e.mousePosition) < Style.Px(14)) Markers.Remove();
-                    else { Vector2 w = ToWorld(view, e.mousePosition); Markers.PlaceOnMap(w.x, w.y); }
+                    if (!hideOverlays && mine != null && Vector2.Distance(ToScreen(view, mine.At.x, mine.At.z), e.mousePosition) < Style.Px(14)) Markers.Remove();
+                    else if (!paperMap || PaperRect(view).Contains(e.mousePosition))
+                    {
+                        Vector2 w = ToWorld(view, e.mousePosition);
+                        Markers.PlaceOnMap(w.x, w.y);
+                        hideOverlays = false;
+                    }
                     e.Use();
                 }
             }
             if (dragging && e.type == EventType.MouseDrag) { Vector2 d = e.mousePosition - dragFrom; dragFrom = e.mousePosition; center += new Vector2(-d.x, d.y) / zoom; e.Use(); }
             if (e.type == EventType.MouseUp) dragging = false;
-            // la carte, dessinee a la taille de la vue (vectorielle : nette a tous les zooms)
+            if (paperMap)
+            {
+                center.x = Mathf.Clamp(center.x, paper.xMin, paper.xMax);
+                center.y = Mathf.Clamp(center.y, paper.yMin, paper.yMax);
+            }
             GUI.BeginGroup(view);
             var local = new Rect(0, 0, view.width, view.height);
             if (e.type == EventType.Repaint)
             {
-                RenderTexture tex = MapRender.View(Mathf.RoundToInt(view.width), Mathf.RoundToInt(view.height), center, 1f / zoom, Forest);
+                Texture tex = paperMap ? poster : MapRender.View(Mathf.RoundToInt(view.width), Mathf.RoundToInt(view.height), center, 1f / zoom, Forest);
                 if (tex != null)
                 {
                     Color was = GUI.color;
                     GUI.color = new Color(1f, 1f, 1f, Style.Alpha);
-                    GUI.DrawTexture(local, tex);
+                    GUI.DrawTexture(paperMap ? PaperRect(local) : local, tex);
                     GUI.color = was;
                 }
             }
+            if (!paperMap || !hideOverlays) DrawOverlays(local);
+            GUI.EndGroup();
+            // Le poster porte déjà une échelle de 500 m en bas à gauche.
+            if (!paperMap || (!hideOverlays && zoom > fit)) DrawScale(view);
+            Style.Alpha = 1f;
+        }
+
+        static void DrawOverlays(Rect local)
+        {
             // lieux (un nom qui en chevaucherait un autre n'est pas ecrit : on zoome pour le voir)
             var used = new List<Rect>();
             // (places des pastilles des joueurs d'abord : un nom de lieu dessous n'est pas ecrit)
@@ -262,8 +309,10 @@ namespace MWCoop
             var top = new List<Rect>();
             DrawRaces(local, top, true);
             DrawObjectives(local, top);
-            GUI.EndGroup();
-            // echelle
+        }
+
+        static void DrawScale(Rect view)
+        {
             // echelle : 1, 2, 5 x 10^n metres, la plus petite qui fait au moins 70 px
             float meters = 1f;
             for (int g = 0; g < 30 && meters * zoom < Style.Px(70); g++) { float d = Mathf.Pow(10f, Mathf.Floor(Mathf.Log10(meters))); meters = meters / d < 1.5f ? 2f * d : meters / d < 3.5f ? 5f * d : 10f * d; }
@@ -271,7 +320,6 @@ namespace MWCoop
             var sr = new Rect(view.x + Style.Px(14), view.yMax - Style.Px(30), bar, Style.Px(4));
             Style.Fill(sr, Style.White);
             Label(new Rect(sr.x, sr.y - Style.Px(22), Style.Px(160), Style.Px(20)), meters >= 1000f ? (meters / 1000f) + " km" : meters + " m", 13, Style.White);
-            Style.Alpha = 1f;
         }
 
         static void Label(Rect r, string s, int size, Color c)
@@ -345,7 +393,7 @@ namespace MWCoop
                 zoom = -1f;
                 float z = Config.GetFloat("Test", "CarteZoom", -1f); if (z > 0f) zoom = z;
                 Autotest.CaptureSoon("carte", 2f);
-                Log.Info("autotest : carte ouverte, prete " + MapRender.Ready);
+                Log.Info("autotest : carte ouverte, prete " + (MapRender.WallMap != null || MapRender.Ready));
             }
             if (testStep == 1 && t > at + 5f) { testStep = 2; CenterOnMe(); zoom = Config.GetFloat("Test", "CarteZoom2", 1.2f); Autotest.CaptureSoon("carte-zoom", 2f); }
             if (testStep == 2 && t > at + 10f) { testStep = 3; CenterOnMe(); zoom = Config.GetFloat("Test", "CarteZoom3", 8f); Autotest.CaptureSoon("carte-zoom2", 2f); }
