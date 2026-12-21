@@ -328,14 +328,16 @@ Linux, all of this runs inside Proton, like the game.
 
 ## Building
 
-Requirements: Visual Studio 2022 Build Tools (C++ x64), .NET SDK 8 (only its C# compiler is used), the game installed.
+Requirements include Visual Studio 2022 Build Tools (C++ x64), Windows SDK 10.0.26100 with DXC, .NET SDK 8 and a copy of My Summer Car or My Winter Car. The first editor build restores its NuGet packages.
 
 ```bat
 build.cmd
 ```
 
-`build\version.dll`, `build\MWCoop.dll`, `build\MWCoopRT.dll` and `build\MWCoop.exe`. Set `MWC_JEU` if the game is not
-in the default Steam folder. `run\make-testinstances.ps1` and `run\test.ps1` start isolated, off-screen test instances.
+The build creates `build\version.dll`, `build\MWCoop.dll`, `build\MWCoopRT.dll`, `build\MWCoop.exe` and the map editor in `build\editeur`.
+It checks `D:\SteamLibrary\steamapps\common\My Summer Car` first, then the default Steam folder for My Winter Car.
+Set `MWC_JEU` to either game's installation directory to override this choice. Add embedded mod assets to `resources.rsp`.
+`run\make-testinstances.ps1` and `run\test.ps1` start isolated, off-screen test instances.
 
 ## Credits
 
