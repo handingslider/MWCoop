@@ -48,13 +48,20 @@ static void SoftThemeApply()
     if (g_softMode < 0) g_softMode = SoftModeRead();
     g_softDark = g_softMode == 1 || (g_softMode == 2 && (g_newUi ? SoftWindowsDark() : g_dark));   // (captures : le theme demande)
     g_soft = g_softDark ? kSoftDark : kSoftLight;
-    if (g_wnd && g_newUi) WinDwmBorder(g_wnd, g_softDark, RGB(g_soft.bg.GetR(), g_soft.bg.GetG(), g_soft.bg.GetB()));   // (fenetre.inc : lisere de Windows 11 a la couleur du fond, cadre sombre)
-    bool msc = g_game == GAME_MSC;
-    if (msc) {   // orange ete ; texte sur l'accent toujours fonce
-        g_soft.acc = g_softDark ? Color(255, 0xF0, 0xA0, 0x4B) : Color(255, 0xE0, 0x89, 0x2B);
-        g_soft.accInk = Color(255, 0x1E, 0x12, 0x06);
+    if (g_game == GAME_MSC) {
+        g_soft.bg = g_softDark ? Color(255, 99, 35, 17) : Color(255, 132, 52, 27);
+        g_soft.bgIn = g_softDark ? Color(255, 71, 21, 9) : Color(255, 99, 35, 17);
+        g_soft.ink = Color(255, 255, 255, 255);
+        g_soft.muted = Color(255, 255, 235, 222);
+        g_soft.faint = Color(255, 247, 211, 192);
+        g_soft.line = Color(145, 255, 255, 255);
+        g_soft.acc = Color(255, 255, 255, 0);
+        g_soft.accInk = Color(255, 46, 13, 0);
+        g_soft.ok = kSoftDark.ok; g_soft.warn = kSoftDark.warn; g_soft.bad = kSoftDark.bad;
+        g_soft.okBg = kSoftDark.okBg; g_soft.warnBg = kSoftDark.warnBg; g_soft.badBg = kSoftDark.badBg;
         g_soft.accSoft = Color(46, g_soft.acc.GetR(), g_soft.acc.GetG(), g_soft.acc.GetB());
     }
+    if (g_wnd && g_newUi) WinDwmBorder(g_wnd, g_softDark, RGB(g_soft.bg.GetR(), g_soft.bg.GetG(), g_soft.bg.GetB()));
     if (g_newUi) g_dark = g_softDark;   // (la carte d'avant, dessinee dedans en L0 / L1, suit)
     // les pages d'avant : les jetons Soft sous les noms de l'ancien theme (TH(x), kInk, kAcc... : ThemeTab -> kSoft)
     const SoftTokens &s = g_soft;
@@ -203,6 +210,7 @@ static void SoftDraw9(Graphics &g, Bitmap *b, int cs, RectF dst, Color fill)   /
 // Relief d'un element (r : son rectangle) : ombre sombre en bas a droite (dx, dy, flou), claire en haut a gauche.
 static void SoftRaised(Graphics &g, RectF r, float rad, int off, int blur, float strength = 1.0f)
 {
+    if (g_game == GAME_MSC) return;
     ProfScope ps(1);
     // Tranches posees par le Graphics (a l'echelle de la colonne de page), voisin le plus proche : 6 fois moins cher que le bilineaire
     // sur des degrades aussi doux, identique a l'oeil ; le centre uni est un remplissage (SoftDraw9). 21 ombres : 44 ms -> 3,5 ms par
@@ -222,6 +230,7 @@ static void SoftRaised(Graphics &g, RectF r, float rad, int off, int blur, float
 static std::map<std::wstring, Bitmap *> g_softInsets;
 static void SoftInset(Graphics &g, RectF r, float rad, int off = 3, int blur = 7)
 {
+    if (g_game == GAME_MSC && r.Width > r.Height) { SummerBorder(g, r, 1); return; }
     ProfScope ps(2);
     int w = max(1, (int)(r.Width + 0.5f)), h = max(1, (int)(r.Height + 0.5f));
     wchar_t k[64]; swprintf_s(k, L"%d,%d,%d,%d,%d,%d,%d", w, h, (int)rad, off, blur, (int)g_softDark, g_game == GAME_MSC);
@@ -257,7 +266,11 @@ static void SoftBlinkAt(RectF r, DWORD ms, int slot)   // (idem, mais seulement 
 static void SoftShape(Graphics &g, RectF r, float rad, Color fill) { GraphicsPath p; RoundRect(p, r, rad); SolidBrush b(fill); g.FillPath(&b, &p); }
 
 // ---- composants
-static void SoftCard(Graphics &g, RectF r, float rad) { SoftRaised(g, r, rad, 7, 16); SoftShape(g, r, rad, g_soft.bg); }
+static void SoftCard(Graphics &g, RectF r, float rad)
+{
+    if (g_game == GAME_MSC) { SummerPanel(g, r, g_soft.bg); return; }
+    SoftRaised(g, r, rad, 7, 16); SoftShape(g, r, rad, g_soft.bg);
+}
 static void SoftCardTitle(Graphics &g, RectF card, const std::wstring &title, const std::wstring &sub = L"")
 {
     Text(g, title, RectF(card.X + 22, card.Y + 18, card.Width - 44, 22), 16, FontStyleBold, g_soft.ink, StringAlignmentNear);
@@ -271,18 +284,25 @@ static void SoftButton(Graphics &g, RectF r, const std::wstring &s, int id, bool
     float a = enabled ? 1.0f : 0.45f;
     RectF rr = r;
     if (press > 0) { float k = 1 - 0.03f * press; rr = RectF(r.X + r.Width * (1 - k) / 2, r.Y + r.Height * (1 - k) / 2, r.Width * k, r.Height * k); }
-    if (press < 1) SoftRaised(g, rr, rad, 4, 10, a * (1 - press));
-    SoftShape(g, rr, rad, primary ? WithA(g_soft.acc, a) : WithA(g_soft.bg, 1.0f));
-    if (press > 0) { GraphicsState st = g.Save(); GraphicsPath p; RoundRect(p, rr, rad); g.SetClip(&p, CombineModeIntersect); Bitmap *dummy = NULL; (void)dummy;
-        SoftShape(g, rr, rad, primary ? Color((BYTE)(70 * press), 0, 0, 0) : WithA(g_soft.bgIn, press)); g.Restore(st); if (!primary) { GraphicsState s2 = g.Save(); GraphicsPath p2; RoundRect(p2, rr, rad); g.SetClip(&p2); SoftInset(g, rr, rad); g.Restore(s2); } }
-    if (hot && primary) { SoftShape(g, rr, rad, Color(28, 255, 255, 255)); }
-    Color ink = primary ? WithA(g_soft.accInk, a) : WithA(hot ? g_soft.acc : g_soft.ink, a);
+    Color ink;
+    if (g_game == GAME_MSC) {
+        ink = SummerAction(g, rr, enabled, hot || press > 0, primary);
+    } else {
+        if (press < 1) SoftRaised(g, rr, rad, 4, 10, a * (1 - press));
+        SoftShape(g, rr, rad, primary ? WithA(g_soft.acc, a) : WithA(g_soft.bg, 1.0f));
+        if (press > 0) { GraphicsState st = g.Save(); GraphicsPath p; RoundRect(p, rr, rad); g.SetClip(&p, CombineModeIntersect); Bitmap *dummy = NULL; (void)dummy;
+            SoftShape(g, rr, rad, primary ? Color((BYTE)(70 * press), 0, 0, 0) : WithA(g_soft.bgIn, press)); g.Restore(st); if (!primary) { GraphicsState s2 = g.Save(); GraphicsPath p2; RoundRect(p2, rr, rad); g.SetClip(&p2); SoftInset(g, rr, rad); g.Restore(s2); } }
+        if (hot && primary) { SoftShape(g, rr, rad, Color(28, 255, 255, 255)); }
+        ink = primary ? WithA(g_soft.accInk, a) : WithA(hot ? g_soft.acc : g_soft.ink, a);
+    }
     Graphics &mg = MeasureG();
     float px = r.Height >= 44 ? 14.0f : 13.0f;
     float tw = s.empty() ? 0 : MeasureW(mg, s, px, FontStyleBold), iw = icon >= 0 ? (s.empty() ? 0 : 26.0f) : 0.0f;
     float x0 = rr.X + (rr.Width - tw - iw) / 2;
     if (icon >= 0) Icon(g, icon, s.empty() ? rr.X + rr.Width / 2 : x0 + 9, rr.Y + rr.Height / 2, 18, ink, 2.1f);
-    if (!s.empty()) Text(g, s, RectF(x0 + iw, rr.Y, tw + 2, rr.Height), px, FontStyleBold, ink, StringAlignmentNear);
+    if (g_game == GAME_MSC && !s.empty() && icon < 0)
+        SummerLabel(g, RectF(rr.X + 4, rr.Y, rr.Width - 8, rr.Height), s, px, ink, StringAlignmentCenter);
+    else if (!s.empty()) Text(g, s, RectF(x0 + iw, rr.Y, tw + 2, rr.Height), px, FontStyleBold, ink, StringAlignmentNear);
     if (enabled) HotZone(r, id);
 }
 // Interrupteur 52 x 30 : creux, pastille qui glisse (220 ms), fond accent quand actif.
@@ -294,6 +314,12 @@ static void SoftToggleDraw(Graphics &g, RectF r, bool on, bool hot, long long ke
     if (t < 0.5f) { GraphicsState st = g.Save(); GraphicsPath p; RoundRect(p, r, r.Height / 2); g.SetClip(&p, CombineModeIntersect); SoftInset(g, r, r.Height / 2, 3, 6); g.Restore(st); }
     if (hot) { Pen hp(WithA(g_soft.acc, 0.9f), 1.5f); GraphicsPath p; RoundRect(p, r, r.Height / 2); g.DrawPath(&hp, &p); }
     float d = r.Height - 8, x = r.X + 4 + (r.Width - 8 - d) * t, y = r.Y + 4;
+    if (g_game == GAME_MSC) {
+        RectF knob(x, y, d, d);
+        SolidBrush face(WithA(on ? g_soft.accInk : g_soft.ink, enabled ? 1.0f : 0.5f));
+        g.FillRectangle(&face, knob); SummerBorder(g, knob, 1);
+        return;
+    }
     SoftRaised(g, RectF(x, y, d, d), d / 2, 2, 5, 0.9f);
     SolidBrush k(enabled ? g_soft.bg : WithA(g_soft.bg, 0.7f)); g.FillEllipse(&k, x, y, d, d);
 }

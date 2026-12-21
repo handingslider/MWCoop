@@ -14,6 +14,8 @@
 // 7, 8 : instances statiques SemiBold (textes) et ExtraBold (gras) -- GDI+ ne lit qu'une graisse de la variable
 7 RCDATA "Nunito-SemiBold.ttf"
 8 RCDATA "Nunito-ExtraBold.ttf"
+12 RCDATA "FugazOne-Regular.ttf"
+13 RCDATA "OFL-FugazOne.txt"
 // 5 : le chargeur (build\version.dll) de la meme compilation -- reference pour verifier celui du jeu (LoaderEnsure)
 5 RCDATA "build\\version.dll"
 // 11 : notre logo (docs\img\logo-seasons.png, 760 x 497) : en-tete de la nouvelle interface (coque.inc ; demande de JD, 27/10)

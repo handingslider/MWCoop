@@ -363,8 +363,37 @@ static Region *g_outside;   // carte moins les cartes de verre (la neige tombe l
 static GraphicsPath *CardPath() { static GraphicsPath *p; if (!p) { p = new GraphicsPath(); RoundRect(*p, RectF(0, 0, kCardW, kCardH), 24); } return p; }
 
 // Une carte de verre (coordonnees de la carte) : scene floutee, teinte, reflet en haut, liseré ; ombre douce dessous.
+// Façade des panneaux MSC, commune aux deux interfaces du lanceur.
+static void SummerBorder(Graphics &g, RectF r, float width)
+{
+    r.Inflate(-width / 2, -width / 2);
+    Pen edge(Color(255, 255, 255, 255), width);
+    g.DrawRectangle(&edge, r);
+}
+static void SummerPanel(Graphics &g, RectF r, Color bg)
+{
+    SolidBrush face(bg);
+    g.FillRectangle(&face, r);
+    SummerBorder(g, r, 2.5f);
+}
+static Color SummerAction(Graphics &g, RectF r, bool enabled, bool hot, bool primary)
+{
+    SolidBrush face(TH(solid));
+    g.FillRectangle(&face, r);
+    if (hot) { SolidBrush hover(Color(40, 255, 255, 255)); g.FillRectangle(&hover, r); }
+    SummerBorder(g, r, primary ? 2.0f : 1.0f);
+    return WithA(hot ? kInk : kAcc, enabled ? 1.0f : 0.45f);
+}
+static void SummerLabel(Graphics &g, RectF r, const std::wstring &text, float px, Color ink, StringAlignment align = StringAlignmentFar)
+{
+    std::wstring caps = SummerCaps(text);
+    float w = MeasureTitleW(MeasureG(), caps, px);
+    if (w > r.Width) px = max(10.0f, floorf(px * r.Width / w));
+    Title(g, caps, r, px, ink, align);
+}
 static void PaintGlass(Graphics &g, RectF r, float rad, Color tint, bool shadow)
 {
+    if (g_game == GAME_MSC) { SummerPanel(g, r, TH(solid)); return; }
     GraphicsPath p; RoundRect(p, r, rad);
     if (shadow)
         for (int k = 4; k >= 1; k--) {
@@ -418,20 +447,23 @@ static void UiButton(Graphics &g, RectF r, const std::wstring &s, int id, bool p
     bool hot = enabled && g_uiHot == id;
     float a = enabled ? 1.0f : 0.4f;
     GraphicsPath p; RoundRect(p, r, min(rad, r.Height / 2));
-    if (primary) {
+    Color ink = WithA(primary ? kOnAcc : kInk, a);
+    if (g_game == GAME_MSC) ink = SummerAction(g, r, enabled, hot, primary);
+    else if (primary) {
         SolidBrush b(WithA(kAcc, a)); g.FillPath(&b, &p);
         if (hot) { SolidBrush hb(Color(60, 255, 255, 255)); g.FillPath(&hb, &p); }
     } else {
         SolidBrush b(hot ? TH(btn2Hot) : TH(btn2)); g.FillPath(&b, &p);
         Pen pen(WithA(TH(fieldBorder), a), 1.0f); g.DrawPath(&pen, &p);
     }
-    Color ink = WithA(primary ? kOnAcc : kInk, a);
     Graphics &mg = MeasureG();
     float px = r.Height >= 44 ? 13.5f : 12.5f;
     float tw = MeasureW(mg, s, px, FontStyleBold), iw = icon >= 0 ? 24.0f : 0.0f;
     float x0 = r.X + (r.Width - tw - iw) / 2;
     if (icon >= 0) Icon(g, icon, x0 + 9, r.Y + r.Height / 2, 17, ink, 2.1f);
-    Text(g, s, RectF(x0 + iw, r.Y, tw + 2, r.Height), px, FontStyleBold, ink, StringAlignmentNear);
+    if (g_game == GAME_MSC && !s.empty() && icon < 0)
+        SummerLabel(g, RectF(r.X + 4, r.Y, r.Width - 8, r.Height), s, px, ink, StringAlignmentCenter);
+    else Text(g, s, RectF(x0 + iw, r.Y, tw + 2, r.Height), px, FontStyleBold, ink, StringAlignmentNear);
     if (enabled) HotZone(r, id);
 }
 // Interrupteur (48 x 28 dans la maquette).
@@ -440,6 +472,14 @@ static void UiToggle(Graphics &g, RectF r, bool on, bool hot)
     if (g_newUi) { SoftToggleAt(g, r, on, hot); return; }   // (nouvelle interface : creux, pastille qui glisse)
     GraphicsPath p; RoundRect(p, r, r.Height / 2);
     SolidBrush b(on ? kAcc : TH(toggleOff)); g.FillPath(&b, &p);
+    if (g_game == GAME_MSC) {
+        SummerBorder(g, r, 1);
+        float d = r.Height - 8;
+        RectF knob(on ? r.X + r.Width - d - 4 : r.X + 4, r.Y + 4, d, d);
+        SolidBrush face(on ? kOnAcc : hot ? kAcc : kInk);
+        g.FillRectangle(&face, knob); SummerBorder(g, knob, 1);
+        return;
+    }
     if (hot) { Pen hp(WithA(kAcc, 0.9f), 1.4f); g.DrawPath(&hp, &p); }
     float d = r.Height - 6, x = on ? r.X + r.Width - d - 3 : r.X + 3;
     SolidBrush sh(Color(70, 0, 0, 0)); g.FillEllipse(&sh, x, r.Y + 4, d, d);

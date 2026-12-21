@@ -229,9 +229,15 @@ namespace MWCoop
             Kit.Frame(new Rect(x, y, w, h));
             float railW = Style.Px(200);
             DrawRail(new Rect(x, y, railW, h), e);
-            Style.Fill(new Rect(x + railW, y + Style.Px(14), one, h - Style.Px(28)), Kit.Sep);
+            if (!Game.Msc) Style.Fill(new Rect(x + railW, y + Style.Px(14), one, h - Style.Px(28)), Kit.Sep);
             float pad = Style.Px(22), cx0 = x + railW + pad, cwid = w - railW - 2 * pad;
-            Style.Title(new Rect(cx0, y + Style.Px(16), cwid, Style.Px(30)), tabs[tab], Kit.Ink, TextAnchor.MiddleLeft, 22);
+            if (Game.Msc)
+            {
+                var heading = new Rect(cx0, y + Style.Px(10), cwid, Style.Px(34));
+                Style.Frame(heading);
+                Style.MenuLabel(heading, tabs[tab], 22, Kit.Ink, TextAnchor.MiddleCenter);
+            }
+            else Style.Title(new Rect(cx0, y + Style.Px(16), cwid, Style.Px(30)), tabs[tab], Kit.Ink, TextAnchor.MiddleLeft, 22);
             Style.Text(new Rect(cx0, y + Style.Px(46), cwid, Style.Px(20)), TabSub(), 13, TextAnchor.MiddleLeft, Kit.Muted, false);
             float top = y + Style.Px(78), fh = Style.Px(62);
             var view = new Rect(cx0, top, cwid, y + h - fh - Style.Px(6) - top);
@@ -364,37 +370,80 @@ namespace MWCoop
         static void DrawRail(Rect r, Event e)
         {
             float px = r.x + Style.Px(12), pw = r.width - Style.Px(24), yy = r.y + Style.Px(16);
-            float lw = Style.Logo(new Rect(px + Style.Px(4), yy, pw - Style.Px(4), Style.Px(58)));
-            if (lw <= 0f) Style.Title(new Rect(px + Style.Px(8), yy, pw, Style.Px(58)), Lang.Name, Kit.Ink, TextAnchor.MiddleLeft, 24);
-            yy += Style.Px(64);
+            if (Game.Msc)
+            {
+                var heading = new Rect(px, r.y + Style.Px(10), pw, Style.Px(34));
+                Style.Frame(heading);
+                Style.MenuLabel(heading, Lang.Name, 22, Kit.Ink, TextAnchor.MiddleCenter);
+                yy = heading.yMax + Style.Px(6);
+            }
+            else
+            {
+                float lw = Style.Logo(new Rect(px + Style.Px(4), yy, pw - Style.Px(4), Style.Px(58)));
+                if (lw <= 0f) Style.Title(new Rect(px + Style.Px(8), yy, pw, Style.Px(58)), Lang.Name, Kit.Ink, TextAnchor.MiddleLeft, 24);
+                yy += Style.Px(64);
+            }
             string badge = !Session.Active ? "SOLO" : Session.SoloCoop ? Lang.T("SOLO COOP", "SOLO COOP") : Session.IsHost ? Lang.T("H\u00D4TE", "HOST") : Lang.T("INVIT\u00C9", "GUEST");
             Kit.Pill(px + Style.Px(8), yy + Style.Px(9), badge, Kit.Ice);
             yy += Style.Px(30);
             int lastG = -1;
             string[] names = tabs, groups = Lang.A(groupsFr, groupsEn);
             int mine = PlayerSync.InGame ? IceRace.MyNumber : 0;
+            float step = Style.Px(38);
+            if (Game.Msc)
+            {
+                int visible = names.Length - (TabHidden(TabSync) ? 1 : 0);
+                step = Mathf.Min(Style.Px(46), Mathf.Floor((r.yMax - yy - Style.Px(40) - 3 * Style.Px(30)) / visible));
+            }
             for (int i = 0; i < names.Length; i++)
             {
                 if (TabHidden(i)) continue;
                 if (tabGroup[i] != lastG)
                 {
                     lastG = tabGroup[i];
-                    Kit.Section(new Rect(px + Style.Px(10), yy, pw, Style.Px(22)), groups[lastG]);
-                    yy += Style.Px(26);
+                    if (Game.Msc)
+                    {
+                        int count = 0;
+                        for (int j = i; j < names.Length && tabGroup[j] == lastG; j++)
+                            if (!TabHidden(j)) count++;
+                        Style.Frame(new Rect(px, yy, pw, count * step + Style.Px(24)));
+                        Style.MenuLabel(new Rect(px, yy + Style.Px(2), pw, Style.Px(20)), groups[lastG], 13, Kit.Ink, TextAnchor.MiddleCenter);
+                        yy += Style.Px(22);
+                    }
+                    else
+                    {
+                        Kit.Section(new Rect(px + Style.Px(10), yy, pw, Style.Px(22)), groups[lastG]);
+                        yy += Style.Px(26);
+                    }
                 }
-                var tr = new Rect(px, yy, pw, Style.Px(36));
-                yy += Style.Px(38);
+                var tr = new Rect(px, yy, pw, Game.Msc ? step : Style.Px(36));
+                yy += step;
+                if (Game.Msc && (i + 1 == names.Length || tabGroup[i + 1] != lastG)) yy += Style.Px(8);
                 bool on = i == tab, over = tr.Contains(e.mousePosition);
                 if (e.type == EventType.MouseDown && e.button == 0 && over) { SetTab(i); e.Use(); }
                 if (e.type != EventType.Repaint) continue;
                 float rad = Style.Px(11);
+                string tag = i == TabPlayers && Session.Active ? Session.Players.Count.ToString() : i == TabRace && mine != 0 ? "#" + mine : i == TabVaz && PlayerSync.InGame && Vaz.Mine != 0 ? "n\u00B0 " + Vaz.Mine : null;
+                if (Game.Msc)
+                {
+                    float pad = Style.Px(12), left = pad;
+                    if (tag != null)
+                    {
+                        float tw = Style.Width(tag, 11);
+                        Style.Text(new Rect(px + pad, tr.y, tw + 2, tr.height), tag, 11, TextAnchor.MiddleLeft, Kit.Ink);
+                        left += tw + Style.Px(6);
+                    }
+                    if (on) Style.Fill(new Rect(px + Style.Px(4), tr.y + 2, Style.Px(3), tr.height - 4), sel < 0 ? Kit.Ink : Kit.Ice);
+                    Style.MenuLabel(new Rect(px + left, tr.y, pw - left - pad, tr.height), names[i], 19,
+                                    on || over ? Kit.Ink : Kit.Ice, TextAnchor.MiddleRight);
+                    continue;
+                }
                 if (on) { Style.Round(tr, rad, Kit.A(Kit.Ice, 0.16f)); if (sel < 0) Style.Ring(tr, rad, Kit.A(Kit.Ice, 0.75f)); }
                 else if (over) Style.Round(tr, rad, Kit.A(Color.white, 0.06f));
                 Color c = on ? Kit.Ice : Kit.Soft;
                 Kit.Icon(new Rect(tr.x + Style.Px(12), tr.center.y - Style.Px(9), Style.Px(18), Style.Px(18)), tabIcons[i], c);
                 Style.Text(new Rect(tr.x + Style.Px(40), tr.y, tr.width - Style.Px(48), tr.height), names[i], 14, TextAnchor.MiddleLeft, c);
-                string tag = i == TabPlayers && Session.Active ? Session.Players.Count.ToString() : i == TabRace && mine != 0 ? "#" + mine : i == TabVaz && PlayerSync.InGame && Vaz.Mine != 0 ? "n\u00B0 " + Vaz.Mine : null;
-                if (tag != null) Style.Text(new Rect(tr.x, tr.y, tr.width - Style.Px(12), tr.height), tag, 11, TextAnchor.MiddleRight, on ? Kit.Ice : Kit.Faint);
+                if (tag != null) Style.Text(new Rect(tr.x, tr.y, tr.width - Style.Px(12), tr.height), tag, 11, TextAnchor.MiddleRight, on ? c : Kit.Faint);
             }
             Style.Text(new Rect(px + Style.Px(10), r.yMax - Style.Px(34), pw, Style.Px(20)), "version " + Version.Text, 11, TextAnchor.MiddleLeft, Kit.Faint, false);
         }

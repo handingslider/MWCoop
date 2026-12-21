@@ -766,7 +766,7 @@ static const SetAccent kSetAccents[5] = {
     { L"Corail", L"Coral", Color(255, 255, 143, 168), Color(255, 255, 186, 200), Color(255, 200, 40, 80), Color(255, 224, 80, 120) },
 };
 static const Color kAuroreAccent(255, 124, 232, 198), kAuroreAccent2(255, 170, 246, 220), kGarageAccent(255, 255, 180, 84), kGarageAccent2(255, 255, 210, 140);   // (accents propres des themes)
-static const Color kEteAccent(255, 255, 205, 70), kEteAccent2(255, 255, 226, 140);
+static const Color kEteAccent(255, 255, 255, 0), kEteAccent2(255, 255, 255, 255);
 static int g_accentSel;   // (-1 : couleur ecrite a la main dans l'ini)
 // Accent sur les quatre tables : sombre / clair selon la pastille ; Aurore verte et Garage gardent leur accent propre tant que
 // la pastille est celle d'origine (menthe, ambre), sinon la variante sombre de la couleur choisie.

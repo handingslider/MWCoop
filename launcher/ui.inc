@@ -458,7 +458,11 @@ static void DrawNavItem(Graphics &g, RectF r, int page, int icon, const wchar_t 
         if (on) { Pen pen(TH(choiceBorder), 1.0f); g.DrawPath(&pen, &p); }
     }
     Icon(g, icon, r.X + 22, r.Y + r.Height / 2, 20, page == TAB_RALLY ? WithA(kRwRed, a) : WithA(on ? kAcc : kInk, on ? 1.0f : a * 0.82f), 1.9f);   // (RallyWorld : coeur rouge)
-    Text(g, label, RectF(r.X + 44, r.Y, r.Width - 70, r.Height), 14.5f, on ? FontStyleBold : FontStyleRegular, WithA(kInk, on ? 1.0f : a * 0.9f), StringAlignmentNear);
+    if (g_game == GAME_MSC) {
+        float pad = page == TAB_LOBBY || page == TAB_MODS || page == TAB_ADDONS || page == TAB_RALLY || page == TAB_NOTES ? 58.0f : 32.0f;
+        SummerLabel(g, RectF(r.X + 38, r.Y, r.Width - 38 - pad, r.Height), label, 15, WithA(on || hot ? kInk : kAcc, a));
+    }
+    else Text(g, label, RectF(r.X + 44, r.Y, r.Width - 70, r.Height), 14.5f, on ? FontStyleBold : FontStyleRegular, WithA(kInk, on ? 1.0f : a * 0.9f), StringAlignmentNear);
     // pastilles
     float rx = r.X + r.Width - 12;
     if (page == TAB_LOBBY && g_lobby != LB_NONE) {
@@ -818,7 +822,14 @@ static void DrawHeader(Graphics &g)
     // Guide, Nouveautes, Credits : la pilule choisie dit deja la page -- titre qui ne tient pas, meme a 20 px (anglais, pastille
     // d'une nouvelle version sur Nouveautes) : ni titre ni sous-titre, plutot qu'un « G… ».
     if ((g_tab == TAB_WIKI || g_tab == TAB_NOTES || g_tab == TAB_CREDITS) && g_state == ST_IDLE && MeasureTitleW(MeasureG(), title, tpx) > right - 282) return;
-    Title(g, title, RectF(268, 16, right - 280, 34), tpx, kInk);
+    if (g_game == GAME_MSC && g_state == ST_IDLE && right > 320) {
+        RectF box(268, 9, right - 280, 40);
+        SummerPanel(g, box, TH(solid));
+        RectF textBox(box.X + 8, box.Y, box.Width - 16, box.Height);
+        if (g_tab == TAB_HOME || g_tab == TAB_LOBBY)
+            Title(g, title, textBox, min(tpx, 24.0f), kInk, StringAlignmentCenter);
+        else SummerLabel(g, textBox, title, 24, kInk, StringAlignmentCenter);
+    } else Title(g, title, RectF(268, 16, right - 280, 34), tpx, kInk);
     if (MeasureW(MeasureG(), sub, 13.5f, FontStyleRegular) > right - 282) {   // (trop long a cote des commandes de la page : la premiere phrase seulement)
         size_t dot = sub.find(L". ");
         if (dot != std::wstring::npos) sub.resize(dot + 1);
@@ -960,12 +971,16 @@ static void DrawHome(Graphics &g)
         RectF t(rx, ty, rw, th);
         bool hot = g_uiHot == UI_HOME_LOBBY;
         GraphicsPath p; RoundRect(p, t, 22);
-        SolidBrush fb(kAcc); g.FillPath(&fb, &p);
-        if (hot) { SolidBrush hb(Color(50, 255, 255, 255)); g.FillPath(&hb, &p); }
-        Icon(g, IC_USERS, t.X + 44, t.Y + 44, 26, kOnAcc, 2.0f);
-        Title(g, T(L"SALON EN COURS", L"LOBBY IN PROGRESS"), RectF(t.X + 24, t.Y + 74, t.Width - 48, 34), 26, kOnAcc);
-        Text(g, T(L"Retourner au salon : joueurs, partie, lancement", L"Back to the lobby: players, game, start"), RectF(t.X + 24, t.Y + 110, t.Width - 48, 22), 14, FontStyleRegular, WithA(kOnAcc, 0.8f), StringAlignmentNear);
-        Icon(g, IC_CHEVR, t.X + t.Width - 40, t.Y + t.Height - 34, 22, kOnAcc, 2.4f);
+        Color action = kOnAcc;
+        if (g_game == GAME_MSC) action = SummerAction(g, t, true, hot, true);
+        else {
+            SolidBrush fb(kAcc); g.FillPath(&fb, &p);
+            if (hot) { SolidBrush hb(Color(50, 255, 255, 255)); g.FillPath(&hb, &p); }
+        }
+        Icon(g, IC_USERS, t.X + 44, t.Y + 44, 26, action, 2.0f);
+        Title(g, T(L"SALON EN COURS", L"LOBBY IN PROGRESS"), RectF(t.X + 24, t.Y + 74, t.Width - 48, 34), 26, action);
+        Text(g, T(L"Retourner au salon : joueurs, partie, lancement", L"Back to the lobby: players, game, start"), RectF(t.X + 24, t.Y + 110, t.Width - 48, 22), 14, FontStyleRegular, WithA(action, 0.8f), StringAlignmentNear);
+        Icon(g, IC_CHEVR, t.X + t.Width - 40, t.Y + t.Height - 34, 22, action, 2.4f);
         HotZone(t, UI_HOME_LOBBY);
     } else {
         for (int id : { B_HOST, B_JOIN }) {
@@ -976,7 +991,9 @@ static void DrawHome(Graphics &g)
             float a = b.enabled ? 1.0f : 0.4f;
             if (g_pressed == id && g_hot == id) r.Offset(0, 1);
             GraphicsPath p; RoundRect(p, r, 22);
-            if (host) {
+            bool summer = g_game == GAME_MSC;
+            if (summer) SummerAction(g, r, b.enabled, b.hover > 0.1f, true);
+            else if (host) {
                 SolidBrush fb(WithA(kAcc, a)); g.FillPath(&fb, &p);
                 if (b.hover > 0.01f) { SolidBrush hb(Color((BYTE)(55 * b.hover), 255, 255, 255)); g.FillPath(&hb, &p); }
             } else {
@@ -984,12 +1001,15 @@ static void DrawHome(Graphics &g)
                 Pen pen(WithA(kAcc, 0.55f * a + 0.45f * b.hover), 1.4f); g.DrawPath(&pen, &p);
             }
             Color ink = host ? WithA(kOnAcc, a) : WithA(kInk, a), acc = host ? WithA(kOnAcc, a) : WithA(kAcc, a);
+            if (summer) { ink = WithA(kInk, a); acc = WithA(b.hover > 0.1f ? kInk : kAcc, a); }
             RectF ib(r.X + 22, r.Y + 20, 44, 44);
             GraphicsPath ip; RoundRect(ip, ib, 14);
             SolidBrush ibb(host ? Color(26, 6, 19, 37) : TH(cardSel)); g.FillPath(&ibb, &ip);
             Icon(g, host ? IC_HOMEPLUS : IC_LOGIN, ib.X + 22, ib.Y + 22, 22, acc, 2.0f);
             const wchar_t *lab = host ? T(L"HÉBERGER", L"HOST") : g_lateSync ? (g_sync == SY_ASK ? T(L"ACCEPTER L'ENVOI", L"ACCEPT THE FILES") : T(L"MODS DE L'HÔTE…", L"HOST'S MODS…")) : g_joinFallback ? T(L"REJOINDRE EN JEU", L"JOIN IN GAME") : T(L"REJOINDRE", L"JOIN");
-            Title(g, lab, RectF(r.X + 22, r.Y + 74, r.Width - 44, 34), 25, acc);
+            RectF actionTitle(r.X + 22, r.Y + 74, r.Width - 44, 34);
+            if (summer) SummerLabel(g, actionTitle, lab, 25, acc);
+            else Title(g, lab, actionTitle, 25, acc);
             std::wstring d;
             if (host) d = g_steamNet ? T(L"Ouvre un salon Steam pour tes amis ; chacun se met prêt, puis tu lances.", L"Opens a Steam lobby for your friends; everyone gets ready, then you start.")
                                      : T(L"Ouvre un salon : tes amis le rejoignent, chacun se met prêt, puis tu lances.", L"Opens a lobby: your friends join, everyone gets ready, then you start.");
@@ -1005,10 +1025,10 @@ static void DrawHome(Graphics &g)
             else if (g_steamNet && g_sInvite) d = g_sInviteName + T(L" t'invite : clique pour entrer dans son salon.", L" invites you: click to enter their lobby.");
             else d = g_steamNet ? T(L"Ton invitation Steam, sinon le salon MWCoop d'un ami.", L"Your Steam invite, or else a friend's MWCoop lobby.")
                                 : T(L"Le salon de l'adresse saisie au-dessus.", L"The lobby at the address entered above.");
-            Para(g, d, RectF(r.X + 22, r.Y + 112, r.Width - 44, 44), 13, host ? WithA(kOnAcc, 0.78f * a) : WithA(kGrey, a));
+            Para(g, d, RectF(r.X + 22, r.Y + 112, r.Width - 44, 44), 13, host && !summer ? WithA(kOnAcc, 0.78f * a) : WithA(kGrey, a));
             wchar_t upto[48];   // (joueurs au plus : choix du salon, [Lanceur] SalonMax)
             swprintf_s(upto, T(L"Jusqu'à %d joueurs", L"Up to %d players"), max(2, min(kLobbyMaxAbs, (int)GetPrivateProfileIntW(L"Lanceur", L"SalonMax", 8, g_iniLauncher.c_str()))));
-            Text(g, host ? std::wstring(upto) + L" \u00B7 " + SaveCurrentName() : std::wstring(T(L"Salon d'un ami", L"A friend's lobby")), RectF(r.X + 22, r.Y + r.Height - 40, r.Width - 80, 24), 12.5f, FontStyleBold, host ? WithA(kOnAcc, a) : WithA(kInk, 0.8f * a), StringAlignmentNear);
+            Text(g, host ? std::wstring(upto) + L" \u00B7 " + SaveCurrentName() : std::wstring(T(L"Salon d'un ami", L"A friend's lobby")), RectF(r.X + 22, r.Y + r.Height - 40, r.Width - 80, 24), 12.5f, FontStyleBold, host && !summer ? WithA(kOnAcc, a) : WithA(kInk, 0.8f * a), StringAlignmentNear);
             Icon(g, IC_CHEVR, r.X + r.Width - 34, r.Y + r.Height - 28, 20, acc, 2.4f);
             if (!host && g_steamNet && g_sInvite) { SolidBrush dot(kOk); g.FillEllipse(&dot, r.X + r.Width - 34, r.Y + 22, 12.0f, 12.0f); }
         }
@@ -1026,10 +1046,14 @@ static void DrawHome(Graphics &g)
             if (!b.visible) continue;
             float a = b.enabled ? 1.0f : 0.4f;
             GraphicsPath p; RoundRect(p, b.r, 18);
+            if (g_game == GAME_MSC && !g_newUi) { SolidBrush base(TH(solid)); g.FillPath(&base, &p); }
             SolidBrush fb(Mix(TH(card), TH(cardSel), b.hover)); g.FillPath(&fb, &p);
             Pen pen(TH(choiceBorder), 1.0f); g.DrawPath(&pen, &p);
+            if (g_game == GAME_MSC) SummerBorder(g, b.r, 2);
             Icon(g, IC_PLAY, b.r.X + 26, b.r.Y + 30, 20, WithA(kInk, a), 2.0f);
-            Text(g, e.t, RectF(b.r.X + 46, b.r.Y + 9, bw - 54, 24), 14.5f, FontStyleBold, WithA(kInk, a), StringAlignmentNear);
+            RectF soloTitle(b.r.X + 46, b.r.Y + 9, bw - 60, 24);
+            if (g_game == GAME_MSC) SummerLabel(g, soloTitle, e.t, 16, WithA(b.hover > 0.1f ? kInk : kAcc, a));
+            else Text(g, e.t, soloTitle, 14.5f, FontStyleBold, WithA(kInk, a), StringAlignmentNear);
             Text(g, e.s, RectF(b.r.X + 46, b.r.Y + 31, bw - 54, 20), 12, FontStyleRegular, WithA(kGrey, a), StringAlignmentNear);
         }
     }

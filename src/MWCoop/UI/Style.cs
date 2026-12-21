@@ -3,38 +3,34 @@ using UnityEngine;
 
 namespace MWCoop
 {
-    // Habillage commun des ecrans du mod (menu F10, tchat, ecran d'attente, messages, pseudos, mort), accorde au
-    // lanceur en theme sombre : panneaux « verre » bleu nuit a coins arrondis (l'image du jeu floutee derriere, voir
-    // Backdrop), bord clair fin, ombre douce, accent bleu ciel, police Segoe UI. Rectangles en pixels ecran ; tailles
-    // de police donnees pour 1080 lignes et mises a l'echelle (S = Screen.height / 1080). Textures (coins arrondis,
-    // anneaux, ombres, curseur) fabriquees une fois par rayon : rien d'alloue par image.
+    // MSC : panneaux bruns, cadres blancs et libellés jaunes en italique.
+    // MWC : verre bleu nuit. Tailles en pixels à 1080 lignes, ajustées par S.
     public static class Style
     {
-        // Couleur selon le jeu : My Winter Car (bleu nuit, accent bleu ciel) ou My Summer Car (JD, 19/10 : noir, pas bleu ;
-        // accent jaune, celui du HUD du jeu).
         public static Color M(Color mwc, Color msc) { return Game.Msc ? msc : mwc; }
-        public static readonly Color Accent = M(new Color(0.47f, 0.74f, 1f), new Color(1f, 0.80f, 0.22f));          // bleu ciel (accent du lanceur sombre) / jaune
+        public static readonly Color Accent = M(new Color(0.47f, 0.74f, 1f), new Color(1f, 1f, 0f));
         public static readonly Color AccentDeep = M(new Color(0.20f, 0.46f, 0.78f), new Color(0.80f, 0.56f, 0.06f));
         public static readonly Color OnAccent = M(new Color(0.04f, 0.09f, 0.16f), new Color(0.08f, 0.07f, 0.03f));     // texte pose sur l'accent
-        public static readonly Color White = M(new Color(0.94f, 0.96f, 0.99f), new Color(0.96f, 0.96f, 0.96f));
+        public static readonly Color White = M(new Color(0.94f, 0.96f, 0.99f), Color.white);
         public static readonly Color Dim = M(new Color(0.62f, 0.69f, 0.78f), new Color(0.70f, 0.70f, 0.70f));           // texte secondaire
         public static readonly Color Good = new Color(0.42f, 0.86f, 0.56f);
         public static readonly Color Warn = new Color(1f, 0.71f, 0.36f);
-        public static readonly Color PanelColor = M(new Color(0.05f, 0.08f, 0.14f, 0.88f), new Color(0.05f, 0.05f, 0.05f, 0.90f));   // panneau sans flou
+        public static readonly Color PanelColor = M(new Color(0.05f, 0.08f, 0.14f, 0.88f), new Color32(99, 35, 17, 255));
         public static readonly Color Line = M(new Color(0.80f, 0.88f, 1f, 0.12f), new Color(1f, 1f, 1f, 0.12f));
-        public static readonly Color Shade = M(new Color(0.03f, 0.06f, 0.12f), new Color(0.03f, 0.03f, 0.03f));   // fond sombre des pastilles et cartouches (alpha a poser)
+        public static readonly Color Shade = M(new Color(0.03f, 0.06f, 0.12f), new Color(0.27f, 0.075f, 0.03f));   // fond sombre des pastilles et cartouches (alpha a poser)
         static readonly Color glassTint = M(new Color(0.04f, 0.08f, 0.15f, 0.60f), new Color(0.02f, 0.02f, 0.02f, 0.68f));
         static readonly Color glassEdge = M(new Color(0.80f, 0.89f, 1f, 0.18f), new Color(1f, 1f, 1f, 0.16f));
         static readonly Color glassShine = new Color(1f, 1f, 1f, 0.05f);
         static readonly Color shadowColor = M(new Color(0f, 0.01f, 0.04f, 0.55f), new Color(0f, 0f, 0f, 0.55f));
-        static readonly Color textShadow = M(new Color(0f, 0.02f, 0.06f, 0.55f), new Color(0f, 0f, 0f, 0.55f));
+        static readonly Color textShadow = M(new Color(0f, 0.02f, 0.06f, 0.55f), Color.black);
 
         // Fondu des ecrans (0..1) : multiplie l'opacite de tout ce qui est dessine.
         public static float Alpha = 1f;
 
         static Texture2D white;
         static Font titleFont, bodyFont;
-        static GUIStyle titleSt, bodySt, fieldSt;
+        static GUIStyle titleSt, bodySt, fieldSt, gameLabel;
+        static float nextFontSearch;
         static bool titleBold;   // pas de Segoe UI Semibold : titres en Segoe UI gras
         static readonly GUIContent content = new GUIContent();
         static readonly Dictionary<int, GUIStyle> rounds = new Dictionary<int, GUIStyle>();
@@ -60,9 +56,10 @@ namespace MWCoop
             white.hideFlags = HideFlags.HideAndDontSave;
             string[] have = null;
             try { have = Font.GetOSInstalledFontNames(); } catch { }
-            titleFont = OsFont(have, "Segoe UI Semibold", "Segoe UI", "Arial");
+            titleFont = Game.Msc ? OsFont(have, "Arial Black", "Arial") : OsFont(have, "Segoe UI Semibold", "Segoe UI", "Arial");
             titleBold = titleFont == null || titleFont.name != "Segoe UI Semibold";
-            bodyFont = OsFont(have, "Segoe UI", "Tahoma", "Arial");
+            bodyFont = Game.Msc ? OsFont(have, "Arial", "Tahoma") : OsFont(have, "Segoe UI", "Tahoma", "Arial");
+            if (Game.Msc) titleBold = titleFont == null || titleFont.name == "Arial";
             Log.Info("interface : polices " + (titleFont != null ? titleFont.name : "par defaut") + " / " + (bodyFont != null ? bodyFont.name : "par defaut"));
             titleSt = Plain(titleFont ?? GUI.skin.font);
             bodySt = Plain(bodyFont ?? GUI.skin.font);
@@ -128,10 +125,13 @@ namespace MWCoop
         {
             Init();
             if (!Painting || r.width < 1 || r.height < 1) return;
+            // MSC : angles droits des cartouches, sans toucher aux pastilles et marqueurs circulaires.
+            if (Game.Msc && kind <= 1 && r.width > r.height && r.height >= Px(8)) radius = 0;
             // (au plus la demi-hauteur moins 1 : les bords decoupes font rad + 1 ; une pilule a la demi-hauteur pile faisait
             // se chevaucher ses moities haute et basse -- un trait au milieu des onglets, vu par JD le 07/10)
             int rad = Mathf.Clamp(Mathf.RoundToInt(radius), 0, Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(r.width, r.height) / 2f) - 1));
             if (rad < 1 && kind == 0) { Fill(r, c); return; }
+            if (rad < 1 && kind == 1) { Edges(r, c, Mathf.Max(1, Px(1))); return; }
             int ring = kind == 1 ? Mathf.Max(1, Mathf.RoundToInt(S)) : 0;
             int spread = kind >= 2 ? kind / 1000 : 0;
             int key = rad * 64 + ring + spread * 100000;
@@ -174,12 +174,39 @@ namespace MWCoop
             return st;
         }
 
-        // Panneau verre : ombre, image du jeu floutee (si disponible), teinte bleu nuit, reflet, bord clair.
+        public static void Frame(Rect r, float width = 2)
+        {
+            Edges(r, White, Mathf.Max(1, Px(width)));
+        }
+
+        static void Edges(Rect r, Color color, float width)
+        {
+            float d = Mathf.Min(width, Mathf.Min(r.width, r.height) / 2);
+            Fill(new Rect(r.x, r.y, r.width, d), color);
+            Fill(new Rect(r.x, r.y + d, d, r.height - d), color);
+            Fill(new Rect(r.x + d, r.yMax - d, r.width - d, d), color);
+            Fill(new Rect(r.xMax - d, r.y, d, r.height - d), color);
+        }
+
+        public static Color SummerButton(Rect r, bool primary, bool hot, bool danger = false)
+        {
+            Fill(r, hot ? new Color(0.55f, 0.21f, 0.11f) : PanelColor);
+            Frame(r, primary ? 2 : 1);
+            return hot ? White : danger ? new Color(1f, 0.63f, 0.46f) : Accent;
+        }
+
         public static void Glass(Rect r, float radius) { Glass(r, radius, true); }
 
         public static void Glass(Rect r, float radius, bool shadow)
         {
             Init();
+            if (Game.Msc)
+            {
+                if (!Painting) return;
+                Fill(r, PanelColor);
+                Frame(r, r.height >= Px(80) ? 3 : 1);
+                return;
+            }
             Backdrop.Want();
             if (!Painting) return;
             if (shadow) Shadow(r, radius, Px(18));
@@ -208,13 +235,64 @@ namespace MWCoop
         {
             Init();
             titleSt.fontSize = size > 0 ? Size(size) : Mathf.Max(9, Mathf.RoundToInt(r.height * 0.72f));
-            titleSt.fontStyle = titleBold ? FontStyle.Bold : FontStyle.Normal;
+            titleSt.fontStyle = Game.Msc ? (titleBold ? FontStyle.BoldAndItalic : FontStyle.Italic)
+                                         : (titleBold ? FontStyle.Bold : FontStyle.Normal);
             titleSt.alignment = a;
             titleSt.wordWrap = false;
             Shadowed(r, s, titleSt, c);
         }
 
-        // Texte (Segoe UI, gras ou non), ombre discrete.
+        // Le menu du jeu utilise un atlas fixe de 64 px. Ne jamais modifier la police partagée.
+        static bool GameLabel(Rect r, string caps, int size, Color color, TextAnchor align)
+        {
+            if (gameLabel == null || gameLabel.font == null)
+            {
+                if (Time.realtimeSinceStartup < nextFontSearch) return false;
+                nextFontSearch = Time.realtimeSinceStartup + 3f;
+                foreach (Font f in Resources.FindObjectsOfTypeAll(typeof(Font)))
+                {
+                    if (f.name != "FugazOne-Regular" || f.dynamic) continue;
+                    gameLabel = Plain(f);
+                    gameLabel.fontSize = 0;
+                    gameLabel.fontStyle = FontStyle.Normal;
+                    gameLabel.wordWrap = false;
+                    gameLabel.clipping = TextClipping.Overflow;
+                    break;
+                }
+                if (gameLabel == null || gameLabel.font == null) return false;
+            }
+            // Pas de minuscules, de lettres accentuées ni de cyrillique dans l'atlas du jeu.
+            foreach (char ch in caps) if (!gameLabel.font.HasCharacter(ch)) return false;
+            gameLabel.alignment = align;
+            content.text = caps;
+            float width = gameLabel.CalcSize(content).x;
+            if (width <= 0) return false;
+            float scale = Mathf.Min(Size(size) / 64f, r.width / width);
+            Matrix4x4 saved = GUI.matrix;
+            try
+            {
+                GUIUtility.ScaleAroundPivot(new Vector2(scale, scale), new Vector2(r.x, r.y));
+                Rect box = new Rect(r.x, r.y, r.width / scale, r.height / scale);
+                gameLabel.normal.textColor = A(new Color(0, 0, 0, color.a));
+                GUI.Label(new Rect(box.x + 4, box.y + 6, box.width, box.height), caps, gameLabel);
+                gameLabel.normal.textColor = A(color);
+                GUI.Label(box, caps, gameLabel);
+            }
+            finally { GUI.matrix = saved; }
+            return true;
+        }
+
+        // Les libellés traduits doivent tenir dans la même zone cliquable.
+        public static void MenuLabel(Rect r, string label, int size, Color color, TextAnchor align)
+        {
+            if (!Painting || string.IsNullOrEmpty(label) || r.width <= 0) return;
+            string caps = label.ToUpperInvariant();
+            if (Game.Msc && GameLabel(r, caps, size, color, align)) return;
+            float w = TitleWidth(caps, size);
+            if (w > r.width) size = Mathf.Max(9, Mathf.FloorToInt(size * r.width / w));
+            Title(r, caps, color, align, size);
+        }
+
         public static void Text(Rect r, string s, int size, TextAnchor a, Color c, bool bold = true, bool wrap = false)
         {
             Init();
@@ -235,7 +313,8 @@ namespace MWCoop
         {
             Init();
             titleSt.fontSize = Size(size);
-            titleSt.fontStyle = titleBold ? FontStyle.Bold : FontStyle.Normal;
+            titleSt.fontStyle = Game.Msc ? (titleBold ? FontStyle.BoldAndItalic : FontStyle.Italic)
+                                         : (titleBold ? FontStyle.Bold : FontStyle.Normal);
             titleSt.wordWrap = false;
             content.text = s;
             return titleSt.CalcSize(content).x;
@@ -252,7 +331,7 @@ namespace MWCoop
         static void Prep(int size, TextAnchor a, bool bold, bool wrap)
         {
             bodySt.fontSize = Size(size);
-            bodySt.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            bodySt.fontStyle = !bold ? FontStyle.Normal : Game.Msc && size >= 13 ? FontStyle.BoldAndItalic : FontStyle.Bold;
             bodySt.alignment = a;
             bodySt.wordWrap = wrap;
         }
@@ -260,11 +339,19 @@ namespace MWCoop
         static void Shadowed(Rect r, string s, GUIStyle st, Color c)
         {
             if (!Painting) return;
+            if (Game.Msc && c.r < 0.2f && c.g < 0.2f && c.b < 0.2f)
+            {
+                st.normal.textColor = A(c);
+                GUI.Label(r, s, st);
+                return;
+            }
             float o = Mathf.Max(1f, Mathf.Round(S));
             Color sc = textShadow;
             sc.a *= c.a * Alpha;
             st.normal.textColor = sc;
-            GUI.Label(new Rect(r.x, r.y + o, r.width, r.height), s, st);
+            float dx = Game.Msc ? o : 0;
+            if (Game.Msc && st.fontSize >= Size(17)) o *= 2;
+            GUI.Label(new Rect(r.x + dx, r.y + o, r.width, r.height), s, st);
             st.normal.textColor = A(c);
             GUI.Label(r, s, st);
         }
@@ -291,7 +378,9 @@ namespace MWCoop
             if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition)) { click = true; e.Use(); }
             if (!Painting) return click;
             float rad = Mathf.Min(r.height / 2f, Px(14));
-            if (primary)
+            if (Game.Msc) MenuLabel(new Rect(r.x + Px(5), r.y, r.width - Px(10), r.height), label, size,
+                                    SummerButton(r, primary, hot), TextAnchor.MiddleCenter);
+            else if (primary)
             {
                 Round(r, rad, hot ? Accent : new Color(Accent.r * 0.85f, Accent.g * 0.85f, Accent.b * 0.92f));
                 Title(r, label, OnAccent, TextAnchor.MiddleCenter, size);
@@ -318,6 +407,12 @@ namespace MWCoop
         // Fond d'un champ de saisie : arrondi clair, bord accent quand il est actif.
         public static void FieldBack(Rect r, bool active)
         {
+            if (Game.Msc)
+            {
+                Fill(r, Shade);
+                if (active) Ring(r, 0, Accent); else Frame(r, 1);
+                return;
+            }
             float rad = Mathf.Min(r.height / 2f, Px(12));
             Round(r, rad, new Color(1f, 1f, 1f, active ? 0.10f : 0.06f));
             Ring(r, rad, active ? Accent : glassEdge);

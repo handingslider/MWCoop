@@ -2070,6 +2070,7 @@ static void UpdateButtons()
 // ---------------------------------------------------------------- dessin
 static void RoundRect(GraphicsPath &p, RectF r, float rad)
 {
+    if (g_game == GAME_MSC && r.Width > r.Height && r.Height >= 8) { p.AddRectangle(r); return; }
     float d = rad * 2;
     p.AddArc(r.X, r.Y, d, d, 180, 90);
     p.AddArc(r.X + r.Width - d, r.Y, d, d, 270, 90);
@@ -2125,13 +2126,13 @@ static Theme kGarage = {
 // Ete (My Summer Car, demande de JD du 19/10 : « un nouveau theme pour la version MSC ») : noir chaud, accent jaune comme
 // le logo de MSC ; theme d'office sur MSC ([Lanceur] ThemeMSC). La scene de fond suit le jeu (ete sur MSC : ScenePalette).
 static Theme kEte = {
-    Color(255, 246, 242, 232), Color(255, 184, 176, 160), Color(128, 18, 16, 14), Color(40, 255, 240, 210), Color(28, 255, 240, 210),
+    Color(255, 255, 255, 255), Color(255, 248, 226, 211), Color(255, 99, 35, 17), Color(40, 255, 240, 210), Color(28, 255, 240, 210),
     Color(14, 255, 255, 255), Color(34, 255, 230, 170), Color(30, 255, 240, 210), Color(48, 255, 255, 255),
     Color(16, 255, 255, 255), Color(46, 255, 236, 200), Color(255, 150, 140, 124),
     Color(20, 255, 255, 255), Color(36, 255, 230, 170), Color(200, 40, 34, 26), Color(16, 255, 255, 255), Color(34, 255, 230, 170),
     Color(22, 255, 255, 255), Color(42, 255, 230, 170), Color(255, 14, 12, 10), Color(255, 34, 28, 22),
-    Color(255, 255, 205, 70), Color(255, 255, 226, 140), Color(255, 30, 22, 6), Color(230, 80, 64, 30),
-    Color(255, 140, 230, 150), Color(255, 255, 196, 107), Color(255, 255, 120, 110), Color(255, 30, 26, 22) };
+    Color(255, 255, 255, 0), Color(255, 255, 255, 255), Color(255, 30, 22, 6), Color(230, 80, 64, 30),
+    Color(255, 140, 230, 150), Color(255, 255, 196, 107), Color(255, 255, 120, 110), Color(255, 99, 35, 17) };
 static bool g_dark;
 enum { THEME_SOMBRE, THEME_CLAIR, THEME_AURORE, THEME_GARAGE, THEME_ETE, THEME_N };
 static int g_theme = THEME_SOMBRE;   // [Lanceur] Theme=sombre|clair|aurore|garage (absent : celui de Windows) ; g_dark suit (tout sauf clair)
@@ -2506,10 +2507,29 @@ static Status MeasureStr(Graphics &g, const WCHAR *s, INT n, const Font *f, cons
 // memoire pour GDI+ (PrivateFontCollection) et pour GDI (AddFontMemResourceEx, mode de secours). Illisible : Segoe UI
 // comme avant. Variable (axe wght) : GDI+ n'en lit que l'instance par defaut, le gras est synthetise.
 static PrivateFontCollection *g_fontCol;
+static FontFamily *g_fugaz;
 static FontFamily *g_nunito, *g_nunitoSemi, *g_nunitoBold;   // variable (secours), SemiBold (textes), ExtraBold (gras) : graisses de la maquette (600-800)
 static bool FamilyOk(const FontFamily *f);
 static void EmbedFontLoad()
 {
+    // Atlas fixe dans Unity, fonte complete embarquee pour le lanceur.
+    HRSRC resource = FindResourceW(NULL, MAKEINTRESOURCEW(12), RT_RCDATA);
+    HGLOBAL handle = resource ? LoadResource(NULL, resource) : NULL;
+    void *bytes = handle ? LockResource(handle) : NULL;
+    if (bytes) {
+        DWORD length = SizeofResource(NULL, resource), registered = 0;
+        PrivateFontCollection *collection = new PrivateFontCollection();
+        if (collection->AddMemoryFont(bytes, length) == Ok && collection->GetFamilyCount() == 1) {
+            int count = 0;
+            FontFamily *family = new FontFamily();
+            collection->GetFamilies(1, family, &count);
+            if (count == 1) {
+                g_fugaz = family;
+                AddFontMemResourceEx(bytes, length, NULL, &registered);
+            } else delete family;
+        }
+    }
+    LaunchLog("police MSC : %s", g_fugaz ? "Fugaz One" : "secours");
     g_fontCol = new PrivateFontCollection();
     const void *data[3] = {}; DWORD size[3] = {};
     for (int i = 0; i < 3; i++) {   // 6 variable, 7 SemiBold, 8 ExtraBold (launcher.rc)
@@ -2556,7 +2576,7 @@ static const FontFamily *UiFamily(const wchar_t *want)
     static std::map<std::wstring, FontFamily *> cache;
     auto it = cache.find(want);
     if (it != cache.end()) return it->second;
-    if (g_nunito && wcscmp(want, L"Consolas")) return g_nunito;   // (police de la maquette, integree a l'exe : titres et textes)
+    if (g_nunito && wcscmp(want, L"Consolas") && wcscmp(want, L"Arial") && wcscmp(want, L"Tahoma") && wcscmp(want, L"Arial Black")) return g_nunito;
     static int noWin = -1;
     if (noWin < 0) { wchar_t v[8] = L""; GetEnvironmentVariableW(L"MWCOOP_SANS_POLICES", v, 8); noWin = v[0] == L'1'; }
     bool mono = !wcscmp(want, L"Consolas");
@@ -2584,6 +2604,8 @@ static const FontFamily *UiFamily(const wchar_t *want)
 // synthetise), puis UiFamily (Segoe UI...). Consolas reste a part.
 static const FontFamily *UiFamilyStyled(const wchar_t *want, int style)
 {
+    if (g_fugaz && !wcscmp(want, L"Fugaz One")) return g_fugaz;
+    if (!wcscmp(want, L"Arial") || !wcscmp(want, L"Tahoma") || !wcscmp(want, L"Arial Black")) return UiFamily(want);
     if (!wcscmp(want, L"Consolas") || !g_nunito) return UiFamily(want);
     FontFamily *f = (style & FontStyleBold) ? g_nunitoBold : g_nunitoSemi;
     return f ? f : g_nunito;
@@ -2603,6 +2625,7 @@ struct UiFont : Font
 // Police des titres : Bahnschrift (Windows 10 et plus, geometrique) si elle est la, sinon Segoe UI.
 static const wchar_t *TitleFont()
 {
+    if (g_game == GAME_MSC) return g_fugaz && !g_ru && !g_ar ? L"Fugaz One" : L"Arial Black";
     static int ok = -1;
     if (ok < 0) { WCHAR n[LF_FACESIZE] = L""; UiFamily(L"Bahnschrift")->GetFamilyName(n); ok = !wcscmp(n, L"Bahnschrift"); }
     return ok ? L"Bahnschrift" : L"Segoe UI";
@@ -2611,6 +2634,14 @@ static const wchar_t *TitleFont()
 // programme seulement).
 static Font *FontOf(const wchar_t *family, float px, int style)
 {
+    if (g_game == GAME_MSC && !wcscmp(family, L"Segoe UI")) family = L"Tahoma";
+    if (!wcscmp(family, L"Fugaz One")) style = FontStyleRegular;
+    else if (!wcscmp(family, L"Arial Black")) style = FontStyleItalic;
+    else if (g_game == GAME_MSC && (style & FontStyleBold) && px >= 13 && !wcscmp(family, L"Tahoma"))
+    {
+        family = L"Arial";
+        style |= FontStyleItalic;
+    }
     static std::map<std::wstring, Font *> cache;
     wchar_t k[96];
     swprintf_s(k, L"%s|%d|%d|%d", family, (int)(px * 20 + 0.5f), style, g_texte);   // (taille du texte : une police par valeur)
@@ -2628,24 +2659,28 @@ static void TextF(Graphics &g, const wchar_t *family, const std::wstring &s, Rec
     sf.SetLineAlignment(StringAlignmentCenter);
     sf.SetTrimming(StringTrimmingEllipsisCharacter);
     sf.SetFormatFlags(StringFormatFlagsNoWrap);
+    if (g_game == GAME_MSC && ((font.GetStyle() & FontStyleItalic) || !wcscmp(family, L"Fugaz One")) && c.GetR() > 120) {
+        RectF shadow = r;
+        shadow.Offset(1.0f, px >= 18 ? 2.0f : 1.0f);
+        SolidBrush black(Color(c.GetA(), 0, 0, 0));
+        DrawStr(g, s.c_str(), -1, &font, shadow, &sf, &black);
+    }
     SolidBrush b(c);
     DrawStr(g, s.c_str(), -1, &font, r, &sf, &b);
+}
+static std::wstring SummerCaps(std::wstring s)
+{
+    if (g_game == GAME_MSC && !s.empty()) CharUpperBuffW(&s[0], (DWORD)s.size());
+    return s;
 }
 // Titre (police des titres, demi-gras).
 static void Title(Graphics &g, const std::wstring &s, RectF r, float px, Color c, StringAlignment h = StringAlignmentNear)
 {
-    TextF(g, TitleFont(), s, r, px, !wcscmp(TitleFont(), L"Bahnschrift") ? FontStyleBold : FontStyleBold, c, h);
+    TextF(g, TitleFont(), s, r, px, FontStyleBold, c, h);
 }
 static void Text(Graphics &g, const std::wstring &s, RectF r, float px, int style, Color c, StringAlignment h = StringAlignmentCenter)
 {
-    Font &font = *FontOf(L"Segoe UI", px, style);
-    StringFormat sf;
-    sf.SetAlignment(h);
-    sf.SetLineAlignment(StringAlignmentCenter);
-    sf.SetTrimming(StringTrimmingEllipsisCharacter);
-    sf.SetFormatFlags(StringFormatFlagsNoWrap);
-    SolidBrush b(c);
-    DrawStr(g, s.c_str(), -1, &font, r, &sf, &b);
+    TextF(g, L"Segoe UI", s, r, px, style, c, h);
 }
 
 // Texte sur plusieurs lignes (coupe aux mots), en haut du cadre.
@@ -6124,6 +6159,14 @@ static void DrawLobbyRightCard(Graphics &g, RectF c, const std::vector<LobbyPeer
             else if (lobby == LB_GUEST) { l1 = g_meReady ? T(L"PRÊT ✓", L"READY ✓") : T(L"PRÊT ?", L"READY?"); l2 = g_meReady ? T(L"Clique pour annuler", L"Click to cancel") : T(L"Clique quand tu es prêt", L"Click when you're ready"); }
             else l1 = T(L"CONNEXION…", L"CONNECTING…");
             bool ready = lobby == LB_GUEST && g_meReady;
+            if (g_game == GAME_MSC) {
+                Color ink = SummerAction(g, r, b.enabled, b.hover > 0.1f, true);
+                RectF title(r.X + 12, r.Y + (l2.empty() ? 0 : 7), r.Width - 24, l2.empty() ? r.Height : 28);
+                SummerLabel(g, title, l1, 19, ready ? WithA(kOk, a) : ink);
+                if (!l2.empty()) Text(g, FitText(l2, 11.5f, FontStyleBold, r.Width - 24), RectF(r.X + 12, r.Y + 35, r.Width - 24, 20),
+                                      11.5f, FontStyleBold, WithA(kInk, a), StringAlignmentFar);
+                continue;
+            }
             SolidBrush fb(WithA(ready ? kOk : kAcc, a)); g.FillPath(&fb, &p);
             if (b.hover > 0.01f) { SolidBrush hb(Color((BYTE)(55 * b.hover), 255, 255, 255)); g.FillPath(&hb, &p); }
             Color ink = WithA(ready ? Color(255, 4, 38, 26) : kOnAcc, a);
@@ -6134,6 +6177,11 @@ static void DrawLobbyRightCard(Graphics &g, RectF c, const std::vector<LobbyPeer
             }
         } else {
             l1 = lobby == LB_HOST ? T(L"FERMER LE SALON", L"CLOSE THE LOBBY") : lobby == LB_GUEST ? T(L"QUITTER LE SALON", L"LEAVE THE LOBBY") : T(L"ANNULER", L"CANCEL");
+            if (g_game == GAME_MSC) {
+                Color ink = SummerAction(g, r, b.enabled, b.hover > 0.1f, true);
+                SummerLabel(g, RectF(r.X + 12, r.Y, r.Width - 24, r.Height), l1, 16, ink);
+                continue;
+            }
             SolidBrush fb(Mix(TH(btn2), TH(btn2Hot), b.hover)); g.FillPath(&fb, &p);
             Pen pen(TH(fieldBorder), 1); g.DrawPath(&pen, &p);
             Text(g, l1, r, 13, FontStyleBold, WithA(kInk, a));
@@ -7812,6 +7860,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
     GdiplusStartup(&gtok, &gin, NULL);
     g_gdiplusUp = true;   // (fenetres de message au style du lanceur : dialog.inc)
     TextProbe();
+    if (argc >= 4 && !_wcsicmp(argv[1], L"/capture") && _wgetenv(L"MWCOOP_FONT_LOG"))
+        g_launcherLog = std::wstring(argv[2]) + L".log";
     EmbedFontLoad();
     Layout();
     BuildOptions();

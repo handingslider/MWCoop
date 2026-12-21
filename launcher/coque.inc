@@ -192,7 +192,8 @@ static void ShellDrawRail(Graphics &g)
     RectF r = g_shRail;
     bool collapsed = g_railWidth < 170;
     float labA = AnimTo(AK(AKH_MISC, 7002), RailCollapsedWanted() ? 0.0f : 1.0f, 150, SE_LINEAR);
-    Pen ln(g_soft.line, 1); g.DrawLine(&ln, r.X + r.Width - 0.5f, r.Y, r.X + r.Width - 0.5f, r.Y + r.Height);
+    if (g_game == GAME_MSC) SummerBorder(g, RectF(r.X + 6, r.Y + 5, r.Width - 12, r.Height - 10), 2);
+    else { Pen ln(g_soft.line, 1); g.DrawLine(&ln, r.X + r.Width - 0.5f, r.Y, r.X + r.Width - 0.5f, r.Y + r.Height); }
     {   // replier / deplier : rond de 28 a cheval sur le bord
         RectF c(r.X + r.Width - 14, r.Y + 10, 28, 28);
         bool hot = g_uiHot == UI_RAIL_COLLAPSE;
@@ -276,7 +277,7 @@ static void ShellDrawRail(Graphics &g)
         if (hot && !on) SoftShape(g, row.r, 13, WithA(g_soft.accSoft, 0.6f));
         float icx = collapsed ? row.r.X + row.r.Width / 2 : row.r.X + 26;
         Icon(g, row.icon, icx, row.r.Y + row.r.Height / 2, 20, row.page == TAB_RALLY ? WithA(kRwRed, a) : WithA(on ? g_soft.acc : hot ? g_soft.ink : g_soft.muted, a), 1.9f);   // (RallyWorld : coeur rouge)
-        if (labA > 0.02f && !collapsed) Text(g, T(row.fr, row.en), RectF(row.r.X + 48, row.r.Y, row.r.Width - 76, row.r.Height), 14, FontStyleBold, WithA(on ? g_soft.ink : hot ? g_soft.ink : g_soft.muted, a * labA), StringAlignmentNear);
+        if (g_game != GAME_MSC && labA > 0.02f && !collapsed) Text(g, T(row.fr, row.en), RectF(row.r.X + 48, row.r.Y, row.r.Width - 76, row.r.Height), 14, FontStyleBold, WithA(on ? g_soft.ink : hot ? g_soft.ink : g_soft.muted, a * labA), StringAlignmentNear);
         // pastilles (depliee) ou point (repliee)
         float rx = row.r.X + row.r.Width - 10, by = row.r.Y + (row.r.Height - 20) / 2;
         auto chip = [&](const std::wstring &s, int kind) { if (collapsed) { SolidBrush d(kind == SC_WARN ? g_soft.warn : kind == SC_OK ? g_soft.ok : g_soft.acc); g.FillEllipse(&d, row.r.X + row.r.Width - 16, row.r.Y + 8, 7.0f, 7.0f); return; } float cw = SoftChipW(s); rx -= cw; SoftChip(g, rx, by - 2, s, kind); rx -= 4; };
@@ -286,6 +287,11 @@ static void ShellDrawRail(Graphics &g)
         else if (row.page == TAB_ADDONS && en && !on) { bool nw, up; AddonsBadges(nw, up); nw = nw || KuplaNew(); if (up) chip(L"UPDATE", SC_WARN); if (nw) chip(L"NEW", SC_ACC); }
         else if (row.page == TAB_NOTES && NotesUnseen() && !on) chip(T(L"NOUV.", L"NEW"), SC_ACC);
         else if (row.page == TAB_RALLY && en && !on && !RallySeen()) chip(L"NEW", SC_ACC);
+        if (g_game == GAME_MSC && labA > 0.02f && !collapsed) {
+            float right = rx - (row.page == TAB_CAR ? 20 : 4);
+            SummerLabel(g, RectF(row.r.X + 42, row.r.Y, right - row.r.X - 42, row.r.Height), T(row.fr, row.en),
+                        16, WithA(on || hot ? g_soft.ink : g_soft.acc, a * labA));
+        }
         RectF hz; if (en && RectF::Intersect(hz, row.r, view) && hz.Height > 0) HotZone(hz, UI_NAV + row.page);
         if (hot && collapsed) { hotPage = row.page; hotR = row.r; }
     }
