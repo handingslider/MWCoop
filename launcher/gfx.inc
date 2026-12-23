@@ -514,7 +514,7 @@ static const float kSetPad = 18;
 static float SetRowH() { return 36 * UiDensity() * UiTextScale(); }       // ligne sans explication
 static float SetRowDH() { return 46 * UiDensity() * UiTextScale(); }      // ligne avec explication grise
 static float SetSecH() { return 26 * UiDensity() * UiTextScale(); }       // titre de section
-enum { UI_SET_TAB = 2900, UI_SET_SEARCH = 2910, UI_SET_SEARCHX, UI_SET_THEMECARD = 2920, UI_SET_ACCENT = 2925, UI_SET_AURORE = 2931, UI_SET_WINTHEME = 2935, UI_SET_THEMEDEF,
+enum { UI_SET_TAB = 2900, UI_SET_SEARCH = 2910, UI_SET_SEARCHX, UI_SET_THEMECARD = 2920, UI_SET_ACCENT = UI_SET_THEMECARD + THEME_N, UI_SET_AURORE = 2931, UI_SET_WINTHEME = 2935, UI_SET_THEMEDEF,
        UI_SET_MAXP = 2940, UI_SET_PRIV = 2945, UI_SET_AJOUTS = 2948, UI_SET_AJOUT = 2951, UI_SET_DRONEKB = 2984,   // (ajouts : 2951-2959, neuf au plus ; disposition du drone : 2984-2986)
        UI_SET_NOTES = 2960, UI_SET_LOGDIR, UI_SET_LOGZIP, UI_SET_DISCORDASK, UI_SET_SKIN, UI_SET_CAR, UI_SET_CONTENT, UI_SET_STEAMLINE, UI_SET_GOIMAGE, UI_SET_API, UI_SET_GITHUB, UI_SET_TRUST,
        UI_SET_DEFAULT = 2972, UI_SET_SAVE, UI_SET_NETTEST, UI_SET_HOSTGUIDE, UI_SET_REPAIR, UI_SET_NIGHTLY, UI_SET_GLASS, UI_SET_RTTOGGLE,   // (2972-2979)
@@ -776,6 +776,7 @@ static void ThemeApplyAccent(Color dark, Color darkHi, Color light, Color lightH
     kAurore.accent = custom ? dark : kAuroreAccent; kAurore.accent2 = custom ? darkHi : kAuroreAccent2;
     kGarage.accent = custom ? dark : kGarageAccent; kGarage.accent2 = custom ? darkHi : kGarageAccent2;
     kEte.accent = custom ? dark : kEteAccent; kEte.accent2 = custom ? darkHi : kEteAccent2;
+    kHiver.accent = kEte.accent; kHiver.accent2 = kEte.accent2;
 }
 static int ThemeFromName(const wchar_t *s)
 {
@@ -784,9 +785,10 @@ static int ThemeFromName(const wchar_t *s)
     if (!_wcsicmp(s, L"aurore")) return THEME_AURORE;
     if (!_wcsicmp(s, L"garage")) return THEME_GARAGE;
     if (!_wcsicmp(s, L"ete") || !_wcsicmp(s, L"summer")) return THEME_ETE;
+    if (!_wcsicmp(s, L"hiver") || !_wcsicmp(s, L"winter")) return THEME_HIVER;
     return -1;
 }
-static const wchar_t *ThemeName(int t) { static const wchar_t *n[THEME_N] = { L"sombre", L"clair", L"aurore", L"garage", L"ete" }; return n[t >= 0 && t < THEME_N ? t : 0]; }
+static const wchar_t *ThemeName(int t) { static const wchar_t *n[THEME_N] = { L"sombre", L"clair", L"aurore", L"garage", L"ete", L"hiver" }; return n[t >= 0 && t < THEME_N ? t : 0]; }
 // Un theme par jeu (19/10) : [Lanceur] Theme (My Winter Car), ThemeMSC (My Summer Car : Ete d'office ; « windows » = suivre Windows).
 static const wchar_t *ThemeKey() { return g_game == GAME_MSC ? L"ThemeMSC" : L"Theme"; }
 static int ThemeWindows()   // (theme des applications de Windows : sombre ou clair)
@@ -802,7 +804,7 @@ static void ThemeLoad()
     wchar_t th[16] = L"";
     GetPrivateProfileStringW(L"Lanceur", ThemeKey(), L"", th, 16, g_iniLauncher.c_str());
     int t = ThemeFromName(th);
-    if (t < 0 && g_game == GAME_MSC && !th[0]) t = THEME_ETE;   // (My Summer Car : l'ete d'office)
+    if (!th[0]) t = DefaultGameTheme();
     ThemeSelect(t >= 0 ? t : ThemeWindows());
     g_aurore = max(0, min(2, (int)GetPrivateProfileIntW(L"Lanceur", L"Aurore", 2, g_iniLauncher.c_str())));
     g_glass = GetPrivateProfileIntW(L"Lanceur", L"Verre", 1, g_iniLauncher.c_str()) != 0;
@@ -838,14 +840,14 @@ static void ThemeSetGlass(bool on) { WritePrivateProfileStringW(L"Lanceur", L"Ve
 static void ThemeSetDensite(int d) { WritePrivateProfileStringW(L"Lanceur", L"Densite", d == 1 ? NULL : std::to_wstring(d).c_str(), g_iniLauncher.c_str()); g_densite = d; }
 static void ThemeSetTexte(int p) { p = max(80, min(110, (p / 5) * 5)); WritePrivateProfileStringW(L"Lanceur", L"Texte", p == 100 ? NULL : std::to_wstring(p).c_str(), g_iniLauncher.c_str()); g_texte = p; }
 // Theme absent de l'ini : celui des applications de Windows (comme au premier lancement).
-static bool ThemeFollowsWindows() { wchar_t th[16] = L""; GetPrivateProfileStringW(L"Lanceur", ThemeKey(), L"", th, 16, g_iniLauncher.c_str()); return g_game == GAME_MSC ? !_wcsicmp(th, L"windows") : !th[0]; }
+static bool ThemeFollowsWindows() { wchar_t th[16] = L""; GetPrivateProfileStringW(L"Lanceur", ThemeKey(), L"", th, 16, g_iniLauncher.c_str()); return !_wcsicmp(th, L"windows"); }
 static void ThemeFollowWindows(bool on)
 {
     if (!on) { WritePrivateProfileStringW(L"Lanceur", ThemeKey(), ThemeName(g_theme), g_iniLauncher.c_str()); return; }
-    WritePrivateProfileStringW(L"Lanceur", ThemeKey(), g_game == GAME_MSC ? L"windows" : NULL, g_iniLauncher.c_str());
+    WritePrivateProfileStringW(L"Lanceur", ThemeKey(), L"windows", g_iniLauncher.c_str());
     ThemeSelect(ThemeWindows());
 }
-static bool ThemeIsDefault() { return g_accentSel == 0 && g_aurore == 2 && g_glass && g_densite == 1 && g_texte == 100 && ThemeFollowsWindows(); }
+static bool ThemeIsDefault() { return g_accentSel == 0 && g_aurore == 2 && g_glass && g_densite == 1 && g_texte == 100 && g_theme == DefaultGameTheme(); }
 
 // ---- disposition des touches du drone (ZQSD / WASD / fleches) : les 4 touches de deplacement d'un coup
 static int DroneLayoutGet()
@@ -1446,25 +1448,36 @@ static float SetDrawItem(Graphics &g, const SetItem &it, float x, float y, float
             }
         } else if (!strcmp(k, "hudapercu")) HudPreview(g, RectF(x, y + 4, w, 228), GfxGet("Style"), true);
         else if (!strcmp(k, "themes")) {   // cinq tuiles : Nuit boreale, Plein jour, Aurore verte, Garage, Ete (19/10)
-            static const wchar_t *nf[] = { L"Nuit boréale", L"Plein jour", L"Aurore verte", L"Garage", L"Été" }, *ne[] = { L"Northern night", L"Daylight", L"Green aurora", L"Garage", L"Summer" };
-            static const wchar_t *sf[] = { L"Aurore et neige", L"Clair, neige au soleil", L"Contraste fort, accent menthe", L"Bois, ambre, lampe à huile", L"Noir chaud, accent jaune" };
-            static const wchar_t *se[] = { L"Aurora and snow", L"Light, snow in the sun", L"Strong contrast, mint accent", L"Wood, amber, oil lamp", L"Warm black, yellow accent" };
-            float tw = (w - 40) / 5;
-            for (int i = 0; i < THEME_N; i++) {
-                RectF r(x + i * (tw + 10), y + 4, tw, 158);
+            static const wchar_t *nf[] = { L"Nuit boréale", L"Plein jour", L"Aurore verte", L"Garage", L"Été", L"Hiver" }, *ne[] = { L"Northern night", L"Daylight", L"Green aurora", L"Garage", L"Summer", L"Winter" };
+            static const wchar_t *sf[] = { L"Aurore et neige", L"Clair, neige au soleil", L"Contraste fort, accent menthe", L"Bois, ambre, lampe à huile", L"Noir chaud, accent jaune", L"Bleu pétrole, cadres blancs" };
+            static const wchar_t *se[] = { L"Aurora and snow", L"Light, snow in the sun", L"Strong contrast, mint accent", L"Wood, amber, oil lamp", L"Warm black, yellow accent", L"Teal with white borders" };
+            // Six thèmes sur MWC : deux rangées pour garder les noms lisibles.
+            bool grid = g_game == GAME_MWC;
+            int count = grid ? THEME_N : THEME_N - 1, cols = grid ? 3 : count;
+            float tw = (w - 10 * (cols - 1)) / cols;
+            for (int i = 0; i < count; i++) {
+                RectF r(x + (i % cols) * (tw + 10), y + 4 + (i / cols) * 84.0f, tw, grid ? 74.0f : 158.0f);
                 bool sel = i == g_theme, hot = g_uiHot == UI_SET_THEMECARD + i;
                 GraphicsPath p; RoundRect(p, r, 14);
                 SolidBrush fb(sel ? WithA(kAcc, 0.12f) : hot ? TH(btn2Hot) : TH(btn2)); g.FillPath(&fb, &p);
                 Pen pen(sel ? kAcc : TH(fieldBorder), sel ? 2.0f : 1.0f); g.DrawPath(&pen, &p);
-                RectF pv(r.X + 8, r.Y + 8, r.Width - 16, 70);
+                RectF pv(r.X + 8, r.Y + (grid ? 13.0f : 8.0f), grid ? 56.0f : r.Width - 16, grid ? 48.0f : 70.0f);
                 if (i == 0) SetThemePreview(g, pv, Color(255, 10, 21, 48), Color(255, 22, 48, 95), Color(115, 72, 240, 176), Color(100, 160, 110, 255), Color(26, 255, 255, 255), Color(50, 255, 255, 255), kDark.accent);
                 else if (i == 1) SetThemePreview(g, pv, Color(255, 223, 240, 255), Color(255, 247, 251, 255), Color(140, 120, 200, 255), Color(0, 0, 0, 0), Color(205, 255, 255, 255), Color(40, 20, 50, 90), kLight.accent);
                 else if (i == 2) SetThemePreview(g, pv, Color(255, 7, 18, 28), Color(255, 12, 34, 50), Color(150, 72, 240, 176), Color(0, 0, 0, 0), Color(20, 255, 255, 255), Color(75, 124, 232, 168), kAurore.accent);
                 else if (i == 3) SetThemePreview(g, pv, Color(255, 26, 20, 16), Color(255, 42, 30, 20), Color(115, 255, 180, 84), Color(0, 0, 0, 0), Color(20, 255, 255, 255), Color(75, 255, 200, 120), kGarage.accent);
+                else if (i == THEME_HIVER) SetThemePreview(g, pv, kHiver.fallA, kWinterBlue, Color(95, 72, 240, 176), Color(0, 0, 0, 0), kWinterBlue, kHiver.ink, kHiver.accent);
                 else SetThemePreview(g, pv, Color(255, 44, 38, 84), Color(255, 238, 146, 86), Color(110, 255, 150, 110), Color(0, 0, 0, 0), Color(20, 255, 255, 255), Color(75, 255, 230, 170), kEte.accent);
-                Text(g, T(nf[i], ne[i]), RectF(r.X + 8, r.Y + 84, r.Width - 16, 20), 13, FontStyleBold, kInk, StringAlignmentNear);
-                std::wstring sub = sel ? std::wstring(T(L"Thème actuel · ", L"Current theme · ")) + T(sf[i], se[i]) : std::wstring(T(sf[i], se[i]));
-                Para(g, sub, RectF(r.X + 8, r.Y + 104, r.Width - 16, 48), 10.5f, kGrey);
+                RectF label = grid ? RectF(r.X + 72, r.Y + 7, r.Width - 78, 20) : RectF(r.X + 8, r.Y + 84, r.Width - 16, 20);
+                std::wstring name = T(nf[i], ne[i]);
+                float px = 13;
+                if (grid) {
+                    float width = MeasureW(MeasureG(), name, px, FontStyleBold);
+                    if (width > label.Width) px = max(10.0f, floorf(px * label.Width / width));
+                }
+                Text(g, name, label, px, FontStyleBold, grid && sel ? kAcc : kInk, StringAlignmentNear);
+                std::wstring sub = sel && !grid ? std::wstring(T(L"Thème actuel · ", L"Current theme · ")) + T(sf[i], se[i]) : std::wstring(T(sf[i], se[i]));
+                Para(g, sub, RectF(label.X, label.Y + 20, label.Width, grid ? 42.0f : 48.0f), 10.5f, kGrey);
                 HotZone(r, UI_SET_THEMECARD + i);
             }
         } else if (!strcmp(k, "accent")) {   // cinq pastilles de couleur
@@ -1479,7 +1492,7 @@ static float SetDrawItem(Graphics &g, const SetItem &it, float x, float y, float
                 Color c = g_dark ? kSetAccents[i].dark : kSetAccents[i].light;
                 if (i == 0 && g_theme == THEME_AURORE) c = kAuroreAccent;   // (pastille d'origine : l'accent propre du theme)
                 if (i == 0 && g_theme == THEME_GARAGE) c = kGarageAccent;
-                if (i == 0 && g_theme == THEME_ETE) c = kEteAccent;
+                if (i == 0 && (g_theme == THEME_ETE || g_theme == THEME_HIVER)) c = kEteAccent;
                 SolidBrush b(c); g.FillPath(&b, &p);
                 Pen pen(sel ? kInk : WithA(kInk, hot ? 0.6f : 0.25f), sel ? 2.4f : 1.2f); g.DrawPath(&pen, &p);
                 if (sel) Icon(g, IC_CHECK, r.X + 15, r.Y + 15, 14, g_dark ? Color(255, 6, 19, 37) : Color(255, 255, 255, 255), 2.6f);
@@ -1879,6 +1892,7 @@ static void DrawSettingsPage(Graphics &g)
         RectF r(x, 92, w, 36);
         bool on = g_setSearch.empty() && t == g_setTab, hot = g_uiHot == UI_SET_TAB + t;
         GraphicsPath p; RoundRect(p, r, 18);
+        if (g_theme == THEME_HIVER) { SolidBrush base(TH(solid)); g.FillPath(&base, &p); }
         SolidBrush b(on ? kAcc : hot ? TH(btn2Hot) : TH(btn2)); g.FillPath(&b, &p);
         if (!on) { Pen pen(TH(fieldBorder), 1.0f); g.DrawPath(&pen, &p); }
         Text(g, l, r, 13, FontStyleBold, on ? kOnAcc : kInk);
@@ -2003,7 +2017,7 @@ static void SetTabDefaults(int tab)
             else if (!strcmp(k, "verre")) ThemeSetGlass(true);
             else if (!strcmp(k, "densite")) ThemeSetDensite(1);
             else if (!strcmp(k, "texte")) ThemeSetTexte(100);
-            else if (!strcmp(k, "winfollow")) ThemeFollowWindows(true);
+            else if (!strcmp(k, "winfollow")) ThemeSet(DefaultGameTheme());
             else if (!strcmp(k, "majauto")) WritePrivateProfileStringW(L"Lanceur", L"MajAuto", NULL, g_iniLauncher.c_str());
             else if (!strcmp(k, "nightly")) WritePrivateProfileStringW(L"Lanceur", L"Nightly", NULL, g_iniLauncher.c_str());
             else if (!strcmp(k, "sessions")) WritePrivateProfileStringW(L"Lanceur", L"Sessions", NULL, g_iniLauncher.c_str());

@@ -17,15 +17,6 @@
 static int RemoveJunctionsIn(const std::wstring &dir);   // (desinstallation, plus bas)
 static bool ToRecycleBin(const std::vector<std::wstring> &paths);
 
-static std::wstring FindGameOf(int game)
-{
-    int was = g_game;
-    g_game = game;
-    std::wstring d = FindGame();
-    g_game = was;
-    return d;
-}
-
 // MWCoop installe dans ce dossier de jeu (avant 1.1) ?
 static bool LegacyIn(const std::wstring &gameDir)
 {

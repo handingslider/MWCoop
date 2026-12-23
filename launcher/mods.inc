@@ -813,6 +813,7 @@ static void MscOpenCompat();   // (wiki.inc)
 static bool MscClick(float x, float y)
 {
     int h = MscAt(x, y);
+    if (h >= 0) MenuClick();
     if (h == 1000) {
         g_mscOn = !g_mscOn;
         WritePrivateProfileStringW(L"Lanceur", L"MSCLoader", g_mscOn ? L"1" : L"0", g_iniLauncher.c_str());

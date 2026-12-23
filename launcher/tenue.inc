@@ -1046,6 +1046,7 @@ static bool PersoPageMouseDown(float x, float y)
 {
     int t = PersoPageHit(x, y);
     if (t < 0) return false;
+    MenuClick();
     if (t < HT_TAB + PersoTabCount()) {   // (meme volet : les valeurs a rendre restent, comme l'onglet de l'en-tete)
         int k = t - HT_TAB;
         g_outfitEdit = -1;

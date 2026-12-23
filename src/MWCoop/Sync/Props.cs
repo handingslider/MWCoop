@@ -625,7 +625,9 @@ namespace MWCoop
             {
                 nextHost = now + 2f;
                 foreach (Prop p in props.Values)
-                    if (HostResends(p) && (p.Body.position - p.LastSentPos).sqrMagnitude >= 0.04f) Send(p, 0);
+                    // Les objets immobiles ne partiront pas. Eviter la recherche de
+                    // vehicule et les rayons de HostResends pour ceux-la.
+                    if (p.Body != null && (p.Body.position - p.LastSentPos).sqrMagnitude >= 0.04f && HostResends(p)) Send(p, 0);
             }
             // Invite : ce qu'il a pousse sans le prendre (tables et chaises du pub, en marchant ou en voiture) ne partait jamais --
             // seul l'hote recale ; la table restait deplacee chez lui seul (retour de CBetoy, 13/10). Une fois immobile, a moins
@@ -638,11 +640,14 @@ namespace MWCoop
                 if (me != null)
                     foreach (Prop p in props.Values)
                     {
-                        if (!HostResends(p)) continue;
+                        if (p.Body == null) continue;
                         Vector3 bp = p.Body.position;
-                        if (p.LastSentPos == Vector3.zero || now - p.RemoteAt < 3f) { p.LastSentPos = bp; continue; }   // (premier passage, ou pose recue a l'instant)
-                        if (p.Body.isKinematic || p.Id.Contains("/skeleton/")) { p.LastSentPos = bp; continue; }   // (os d'un PNJ anime : l'ivrogne du bar)
-                        if ((bp - p.LastSentPos).sqrMagnitude < 0.04f) continue;
+                        // Garder l'initialisation et les corrections recentes, meme sans mouvement.
+                        bool reset = p.LastSentPos == Vector3.zero || now - p.RemoteAt < 3f;
+                        bool fixedPose = p.Body.isKinematic || p.Id.Contains("/skeleton/");
+                        if (!reset && !fixedPose && (bp - p.LastSentPos).sqrMagnitude < 0.04f) continue;
+                        if (!HostResends(p)) continue;
+                        if (reset || fixedPose) { p.LastSentPos = bp; continue; }
                         if (!p.Body.IsSleeping() && p.Body.velocity.sqrMagnitude > 0.01f) continue;   // (encore en mouvement)
                         if ((bp - me.position).sqrMagnitude > 16f && !TestAnyDistance) { p.LastSentPos = bp; continue; }
                         if (!SanePos(bp)) { p.LastSentPos = bp; continue; }   // (membre de pantin projete, Donskoy 05/11 : « pose envoyee » ecrit pour une pose que Send refusait)
@@ -1189,8 +1194,8 @@ namespace MWCoop
                 bool moving = car.velocity.sqrMagnitude > 0.04f || car.angularVelocity.sqrMagnitude > 0.01f;
                 foreach (Prop p in props.Values)
                 {
-                    if (p.Body == null || p == held || p.RemoteBy >= 0 || p.GoneAt != 0f || p.Body.isKinematic) continue;
-                    if ((p.Body.position - cp).sqrMagnitude > 49f || p.Body.transform.root == ct || settling.Contains(p)) continue;
+                    if (p == held || p.RemoteBy >= 0 || p.GoneAt != 0f || p.Body == null) continue;
+                    if ((p.Body.position - cp).sqrMagnitude > 49f || p.Body.isKinematic || p.Body.transform.root == ct || settling.Contains(p)) continue;
                     if (VehicleSync.CarUnder(p.Body) != car) continue;
                     p.RidePass = ridePass; p.RideSeen = now;
                     Vector3 lp = inv * (p.Body.position - cp);

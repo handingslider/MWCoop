@@ -64,7 +64,7 @@ namespace MWCoop
         {
             for (; placeAt < Places.Length && todoAt >= todo.Count; placeAt++)
             {
-                GameObject r = Game.FindAny(Places[placeAt]);
+                GameObject r = Game.FindStatic(Places[placeAt]);
                 if (r != null) todo.AddRange(r.GetComponentsInChildren<PlayMakerFSM>(true));
             }
         }

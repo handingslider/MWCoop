@@ -156,8 +156,10 @@ namespace MWCoop
             foreach (Point p in points)
             {
                 if (p.Hooked) continue;
-                PlayMakerFSM f = Game.FindFsm(p.Path, p.Fsm);
-                if (f == null || !f.gameObject.activeInHierarchy) continue;   // (actions chargees a l'allumage)
+                GameObject go = Game.FindStatic(p.Path);
+                if (go == null || !go.activeInHierarchy) continue;   // (actions chargees a l'allumage)
+                PlayMakerFSM f = Game.FsmOn(go, p.Fsm);
+                if (f == null) continue;
                 FsmState s = f.Fsm.GetState(p.State);
                 if (s == null || !s.IsInitialized) continue;
                 try { FsmHooks.Prepend(s, p.Make()); p.Hooked = true; Log.Info("fleetari / poste : " + p.Path + "::" + p.Fsm + " '" + p.State + "' suivi"); } catch { }
@@ -461,8 +463,9 @@ namespace MWCoop
         // soit : CASH a la caisse et CashOut faux. [Test] FleetariGarde=0 : comme avant.
         static void CashGuard()
         {
-            PlayMakerFSM reg = Game.FindFsm(RegPath, "Data");
-            if (reg == null || !reg.gameObject.activeInHierarchy || reg.ActiveStateName != "Wait tobacco") { waitSince = -1f; return; }
+            GameObject go = Game.FindStatic(RegPath);
+            PlayMakerFSM reg = go != null && go.activeInHierarchy ? Game.FsmOn(go, "Data") : null;
+            if (reg == null || reg.ActiveStateName != "Wait tobacco") { waitSince = -1f; return; }
             float now = Time.realtimeSinceStartup;
             if (waitSince < 0f) { waitSince = now; return; }
             if (now - waitSince < 4f || !Session.Active || Config.GetInt("Test", "FleetariGarde", 1) == 0) return;

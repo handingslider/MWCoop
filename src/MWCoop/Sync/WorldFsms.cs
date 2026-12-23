@@ -310,7 +310,7 @@ namespace MWCoop
         {
             byKey.Clear(); hooked.Clear(); rejected.Clear(); snapshots.Clear(); houseSent.Clear(); known.Clear(); pending.Clear(); pathOf.Clear(); mutedList.Clear(); alias.Clear();
             worldLogic.Clear();   // (automates de la partie d'avant gardes en cle : fuite, relecture du 15/10)
-            tvAuthor = -1; tvSchedule = null; tvSentOn = false; scanIdx = -1; scanRoots = null; rootsDirty = true; npcLeft = npcLogged = 0;
+            tvAuthor = -1; tvSchedule = null; tvSentOn = false; scanIdx = -1; scanRoots = null; scanBatch = null; scanSeen = null; rootsDirty = true; npcLeft = npcLogged = 0;
             triggers = Config.GetInt("Test", "SansDeclencheurs", 0) == 0; trigSent = trigRecv = 0;   // ([Test] SansDeclencheurs=1 : essais A/B, comme avant)
             // (audit MSC 02/11 : voir Skip, SharedKey et Lookup -- [Test] <Nom>=0 : comme avant)
             fraisesPerso = Config.GetInt("Test", "FraisesPerso", 1) != 0;
@@ -384,9 +384,10 @@ namespace MWCoop
             Transform root = f.transform.root;
             if (!root.gameObject.activeInHierarchy) return true;                        // modeles (prefabs)
             if (ItemFsms.Wants(f)) return true;                                          // boutons d'objets portables (radio portable : Power/Volume/Open/Play) : ItemFsms, avec le detour par Radio
-            if (SkipRoots.Contains(root.name) || root.name.StartsWith("MWCoop") || Game.UnderPlayer(f.transform)) return true;
+            string rootName = root.name;
+            if (SkipRoots.Contains(rootName) || rootName.StartsWith("MWCoop") || Game.UnderPlayer(f.transform)) return true;
             // Vehicules : Jobs, CarDoors... Sauf le lecteur CD (DiscTriggerPlayer* :: Data, point d'insertion du CD).
-            if (root.GetComponent("CarDynamics") != null && !(f.gameObject.name.StartsWith("DiscTrigger") && f.FsmName == "Data")) return true;
+            if (root.GetComponent<CarDynamics>() != null && !(f.gameObject.name.StartsWith("DiscTrigger") && f.FsmName == "Data")) return true;
             if (SkipFsmNames.Contains(f.FsmName)) return true;
             // Place du conducteur d'un vehicule range ailleurs qu'a la racine (taxi JOBS/TAXIJOB/MACHTWAGEN) : son PlayerTrigger
             // (« Press return » : le joueur LOCAL y monte) deplace les cameras des retroviseurs du jeu (Systems/Mirrors, une seule
@@ -399,7 +400,7 @@ namespace MWCoop
             // page) -- personne d'autre ne les suit ; sans elle, la tele des autres ne changeait pas (retour de JD, 05/10).
             bool remote = n.StartsWith("tv remote control(item") && (f.FsmName == "Use" || f.FsmName == "Input");
             if ((n.Contains("(itemx)") || n.Contains("(item")) && !(n.StartsWith("cd case(item") && f.FsmName == "Use") && !remote) return true;
-            foreach (string s in SkipObjects) if (n.Contains(s) || root.name.Contains(s)) return true;
+            foreach (string s in SkipObjects) if (n.Contains(s) || rootName.Contains(s)) return true;
             for (Transform p = f.transform; p != null; p = p.parent)
             {
                 string pn = p.name;
@@ -634,6 +635,8 @@ namespace MWCoop
         public static List<GameObject> CachedRoots { get { return scanRoots; } }   // (audit : evite un releve de 80 ms)
         static bool rootsDirty = true;
         static int scanIdx = -1;
+        static PlayMakerFSM[] scanBatch;
+        static int batchIndex;
         static Dictionary<string, int> scanSeen;
         static readonly System.Diagnostics.Stopwatch scanWatch = new System.Diagnostics.Stopwatch();
 
@@ -655,38 +658,49 @@ namespace MWCoop
         static bool ScanStep()
         {
             scanWatch.Reset(); scanWatch.Start();
-            while (scanIdx < scanRoots.Count && scanWatch.ElapsedMilliseconds < 4)
+            while (scanBatch != null || scanIdx < scanRoots.Count)
             {
-                GameObject root = scanRoots[scanIdx++];
-                long t0 = scanWatch.ElapsedMilliseconds;
-                if (root != null) ScanRoot(root, scanSeen);
-                if (scanWatch.ElapsedMilliseconds - t0 > 25 && root != null) Log.Info("monde : releve de " + root.name + " " + (scanWatch.ElapsedMilliseconds - t0) + " ms");
+                if (scanWatch.ElapsedMilliseconds >= 4) return false;
+                if (scanBatch == null)
+                {
+                    GameObject next = scanRoots[scanIdx++];
+                    if (next == null) continue;
+                    scanBatch = next.GetComponentsInChildren<PlayMakerFSM>(true);
+                    batchIndex = 0;
+                }
+                // YARD et STORE depassent a eux seuls le budget. Reprendre dans
+                // le meme tableau et le meme ordre pour conserver les rangs des cles.
+                GameObject root = scanRoots[scanIdx - 1];
+                if (root != null)
+                    while (batchIndex < scanBatch.Length)
+                    {
+                        if ((batchIndex & 7) == 0 && scanWatch.ElapsedMilliseconds >= 4) return false;
+                        ScanOne(root, scanBatch[batchIndex++]);
+                    }
+                scanBatch = null;
             }
-            if (scanIdx < scanRoots.Count) return false;
             scanIdx = -1;
+            scanSeen = null;
             LogAdded();
             return true;
         }
 
-        static void ScanRoot(GameObject root, Dictionary<string, int> seen)
+        static void ScanOne(GameObject root, PlayMakerFSM f)
         {
-                foreach (PlayMakerFSM f in root.GetComponentsInChildren<PlayMakerFSM>(true))
-                {
-                    if (f.hideFlags != HideFlags.None) continue;
-                    string path;
-                    if (!pathOf.TryGetValue(f, out path)) { path = Recon.Path(f.transform) + "::" + f.FsmName; pathOf[f] = path; }
-                    int k; seen.TryGetValue(path, out k); seen[path] = k + 1;
-                    if (known.Contains(f) || rejected.Contains(f)) continue;
-                    if (Skip(f)) { if (root.activeInHierarchy) rejected.Add(f); continue; }
-                    // Miroir aussi des petites annonces de pieces (PhoneNumbers, tirees au hasard chaque semaine), des
-                    // commandes en attente (IsOrder) et de la poste (avis de colis lu : guichet ouvert).
-                    bool mirror = MirrorRoots.Contains(root.name) || f.FsmName == "Fuelprices" || path.Contains("/PhoneNumbers/")
-                                  || IsOrder(path) || path.EndsWith("/PostSystem::Logic");
-                    var w = new W { Key = path + "#" + k, F = f, Mirror = mirror };
-                    known.Add(f);
-                    // Objet inactif : ses actions ne sont pas chargees ; on le reprend quand il s'active.
-                    if (!f.gameObject.activeInHierarchy || !TryHook(w)) pending.Add(w);
-                }
+            if (f == null || f.hideFlags != HideFlags.None) return;
+            string path;
+            if (!pathOf.TryGetValue(f, out path)) { path = Recon.Path(f.transform) + "::" + f.FsmName; pathOf[f] = path; }
+            int k; scanSeen.TryGetValue(path, out k); scanSeen[path] = k + 1;
+            if (known.Contains(f) || rejected.Contains(f)) return;
+            if (Skip(f)) { if (root.activeInHierarchy) rejected.Add(f); return; }
+            // Miroir aussi des petites annonces de pieces (PhoneNumbers, tirees au hasard chaque semaine), des
+            // commandes en attente (IsOrder) et de la poste (avis de colis lu : guichet ouvert).
+            bool mirror = MirrorRoots.Contains(root.name) || f.FsmName == "Fuelprices" || path.Contains("/PhoneNumbers/")
+                          || IsOrder(path) || path.EndsWith("/PostSystem::Logic");
+            var w = new W { Key = path + "#" + k, F = f, Mirror = mirror };
+            known.Add(f);
+            // Objet inactif : ses actions ne sont pas chargees ; on le reprend quand il s'active.
+            if (!f.gameObject.activeInHierarchy || !TryHook(w)) pending.Add(w);
         }
 
         static int addedSinceLog, npcLeft, npcLogged;

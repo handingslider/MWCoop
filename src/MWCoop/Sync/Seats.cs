@@ -425,12 +425,13 @@ namespace MWCoop
         static Seat InZone()
         {
             Seat best = null;
+            Vector3 position = player.position;
             float bestD = 10f;   // (zones bornees par place ; couchette de la GIFU : jusqu'a 1,1 m)
             foreach (Seat s in seats)
             {
-                if (s.CarT == null || SeatTaken(s)) continue;
-                if ((s.CarT.position - player.position).sqrMagnitude > 25f || !s.CarT.gameObject.activeInHierarchy) continue;   // (taxi range : inactif)
-                Vector3 p = s.CarT.InverseTransformPoint(player.position);
+                if (s.CarT == null || (s.CarT.position - position).sqrMagnitude > 25f) continue;
+                if (!s.CarT.gameObject.activeInHierarchy || SeatTaken(s)) continue;   // (taxi range : inactif)
+                Vector3 p = s.CarT.InverseTransformPoint(position);
                 if (!InSeatZone(s, p)) continue;
                 float dx = Mathf.Abs(p.x - s.Head.x), dz = Mathf.Abs(p.z - (s.Head.z + s.ZoneDz));
                 float d = dx * dx + dz * dz;
@@ -1485,7 +1486,8 @@ namespace MWCoop
         static RearKind KindOf(Transform car)
         {
             if (car == null) return null;
-            foreach (RearKind k in RearKinds) if (car.name.StartsWith(k.Car)) return k;
+            string name = car.name;
+            foreach (RearKind k in RearKinds) if (name.StartsWith(k.Car, System.StringComparison.Ordinal)) return k;
             return null;
         }
         // (modele v2 de Menos, 26/10 : sous-maillage 1 = metal et plastique, sur l'atlas des pieces du jeu ATLAS_MOTOR_MWC ; la sangle
@@ -1871,15 +1873,19 @@ namespace MWCoop
             return m;
         }
 
+        static readonly HashSet<Transform> passengerBelts = new HashSet<Transform>();
+        static readonly HashSet<Transform> driverBelts = new HashSet<Transform>();
         static void UpdateBelts()
         {
             UpdateRearBelts();
-            var want = new HashSet<Transform>();
+            var want = passengerBelts;
+            want.Clear();
             if (current != null && current.Index == 0 && beltOn) want.Add(current.CarT);
             foreach (Remote r in remote.Values)
                 if (r.Index == 0 && r.Belt)
                     foreach (Seat s in seats) if (s.Car == r.Car && s.Index == 0 && s.CarT != null) want.Add(s.CarT);
-            var wantDriver = new HashSet<Transform>();
+            var wantDriver = driverBelts;
+            wantDriver.Clear();
             foreach (KeyValuePair<int, bool> kv in driverBelt)
                 if (kv.Value) { Transform t = VehicleSync.RemoteCarTransform(kv.Key); if (t != null) wantDriver.Add(t); }
             foreach (Transform car in want) BeltOf(car);

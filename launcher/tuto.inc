@@ -407,6 +407,7 @@ static int TutoHit(float x, float y)
 static void TutoClick(float x, float y)
 {
     int k = TutoHit(x, y);
+    if (k) MenuClick();
     if (k == 1) TutoGo(g_tuto + 1);
     else if (k == 3) TutoGo(g_tuto - 1);
     else if (k == 2) TutoGo((int)g_tutoList.size());

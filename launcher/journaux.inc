@@ -383,6 +383,7 @@ static bool LogsMouseDown(float x, float y)
 {
     int part, i = LogRowAt(x, y, &part);
     if (i < 0) return false;
+    MenuClick();
     const LogRow w = g_logRows[i];
     if (w.entry < 0) {
         LogGroup &gr = g_logGroups[w.group];

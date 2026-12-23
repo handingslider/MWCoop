@@ -466,8 +466,14 @@ namespace MWCoop
             if (!PlayerSync.InGame) return;
             StandaloneCar.Update();
             QueteGolf.Update();
-            if (!Enabled && rents.Count == 0 && wanted.Count == 0) return;   // (VAZ coupee, aucune sortie : rien a chaque image -- demande de Menor 25/10)
             float now = Time.realtimeSinceStartup;
+            // Enabled verifie les fichiers sur disque. Sans voiture, le travail restant
+            // se fait au pas de 0,5 s comme les demandes et les restitutions.
+            if (rents.Count == 0 && wanted.Count == 0)
+            {
+                if (now < nextTick) return;
+                if (!Enabled) { nextTick = now + 0.5f; return; }
+            }
             foreach (Rent r in rents.Values) if (r.Car != null && r.Car.Car != null && !StandaloneCar.Owns(r.Car)) VazCar.Tick(r.Car, now);   // (standalone : StandaloneCar.Update)
             // (prechauffage : un fichier par image du modele de la prochaine voiture a construire, VazCar.WarmStep -- Discord 12/11)
             foreach (KeyValuePair<int, Slot> kv in wanted)

@@ -893,7 +893,7 @@ namespace MWCoop
 
         static string ClaimAt(string path, string fsm)
         {
-            GameObject go = Game.FindAny(path);
+            GameObject go = Game.FindStatic(path);
             PlayMakerFSM f = go != null ? Game.FsmOn(go, fsm) : null;
             string n = path.Substring(path.LastIndexOf('/') + 1);
             if (f == null) return n + " (absent)";

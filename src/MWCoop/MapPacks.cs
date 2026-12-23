@@ -48,6 +48,7 @@ namespace MWCoop
 
         public static void OnLevelLoaded()
         {
+            plantCache.Clear();
             root = null; Objects = Hidden = Packs = 0; job = null; lamps.Clear(); suns = null; hiddenUnits.Clear(); waters.Clear();
             loadAt = Game.LevelName == "GAME" ? Time.realtimeSinceStartup + Config.GetFloat("Test", "CartesDelai", 6f) : -1;   // (export de la carte : le village seul, LoadAll)
             if (loadAt < 0) return;
@@ -68,6 +69,7 @@ namespace MWCoop
                 float budget = MapExport.Active ? 100f : Config.GetFloat("Test", "CartesBudget", 4f);
                 try { while (sw.Elapsed.TotalMilliseconds < budget) if (!job.MoveNext()) { job = null; break; } }
                 catch (Exception e) { Log.Warn("cartes : " + e.Message); job = null; }
+                if (job == null) plantCache.Clear();
                 return;
             }
             if (loadAt < 0 || Time.realtimeSinceStartup < loadAt || !Ajouts.Ready) return;   // (le village suit les choix de l'hote)
@@ -710,55 +712,82 @@ namespace MWCoop
         // sommets, regroupees quand leurs centres sont a moins de 35 cm -- meme calcul, meme ordre que l'editeur
         // (edition.js plantClusters) ; la plante la plus proche de « key » (repere du maillage), posee par son pied.
         class Cluster { public Vector3 C; public List<int> Tris = new List<int>(); }
-        static readonly Dictionary<Mesh, List<Cluster>> plantCache = new Dictionary<Mesh, List<Cluster>>();
+        // Unity recopie les tableaux du massif entier a chaque lecture. Pour les 1 358 plantes
+        // du village MSC, trois lectures suffisent. Liberes des la fin du chargement.
+        class Forest
+        {
+            public Vector3[] Vertices, Normals;
+            public Vector2[] UV, UV2;
+            public Vector4[] Tangents;
+            public Color[] Colors;
+            public List<int> Triangles, Submeshes;
+            public List<Cluster> Clusters;
+        }
+        static readonly Dictionary<Mesh, Forest> plantCache = new Dictionary<Mesh, Forest>();
         static long CellKey(int x, int y, int z) { return ((long)(x & 0x1FFFFF) << 42) | ((long)(y & 0x1FFFFF) << 21) | (long)(z & 0x1FFFFF); }
         static Mesh PlantMesh(Mesh src, Transform t, Vector3 key)
         {
             if (src.name.StartsWith("Combined Mesh")) return null;
-            Vector3[] v = src.vertices;
-            var subOf = new List<int>(); var tri = new List<int>();
+            Forest forest;
+            if (!plantCache.TryGetValue(src, out forest))
+            {
+                forest = new Forest { Vertices = src.vertices, Normals = src.normals, UV = src.uv, UV2 = src.uv2,
+                                      Colors = src.colors, Tangents = src.tangents, Triangles = new List<int>(),
+                                      Submeshes = new List<int>(), Clusters = new List<Cluster>() };
+                BuildClusters(src, forest);
+                plantCache.Add(src, forest);
+            }
+            return ExtractPlant(src, t, key, forest);
+        }
+
+        static void BuildClusters(Mesh src, Forest forest)
+        {
+            Vector3[] v = forest.Vertices;
+            var subOf = forest.Submeshes; var tri = forest.Triangles;
             for (int sm = 0; sm < src.subMeshCount; sm++) { int[] tt = src.GetTriangles(sm); for (int i = 0; i + 2 < tt.Length; i += 3) { tri.Add(tt[i]); tri.Add(tt[i + 1]); tri.Add(tt[i + 2]); subOf.Add(sm); } }
             int nt = subOf.Count;
-            List<Cluster> clusters;
-            if (!plantCache.TryGetValue(src, out clusters))
+            var par = new int[v.Length];
+            for (int i = 0; i < par.Length; i++) par[i] = i;
+            Func<int, int> find = x => { while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+            for (int k = 0; k < nt; k++) { int a = find(tri[k * 3]); par[find(tri[k * 3 + 1])] = a; par[find(tri[k * 3 + 2])] = a; }
+            var comps = new Dictionary<int, int>(); var mn = new List<Vector3>(); var mx = new List<Vector3>(); var ctris = new List<List<int>>();
+            for (int k = 0; k < nt; k++)
             {
-                var par = new int[v.Length];
-                for (int i = 0; i < par.Length; i++) par[i] = i;
-                Func<int, int> find = x => { while (par[x] != x) { par[x] = par[par[x]]; x = par[x]; } return x; };
-                for (int k = 0; k < nt; k++) { int a = find(tri[k * 3]); par[find(tri[k * 3 + 1])] = a; par[find(tri[k * 3 + 2])] = a; }
-                var comps = new Dictionary<int, int>(); var mn = new List<Vector3>(); var mx = new List<Vector3>(); var ctris = new List<List<int>>();
-                for (int k = 0; k < nt; k++)
-                {
-                    int root = find(tri[k * 3]), ci;
-                    if (!comps.TryGetValue(root, out ci)) { ci = mn.Count; comps[root] = ci; mn.Add(new Vector3(1e9f, 1e9f, 1e9f)); mx.Add(new Vector3(-1e9f, -1e9f, -1e9f)); ctris.Add(new List<int>()); }
-                    ctris[ci].Add(k);
-                    for (int c = 0; c < 3; c++) { Vector3 p = v[tri[k * 3 + c]]; mn[ci] = Vector3.Min(mn[ci], p); mx[ci] = Vector3.Max(mx[ci], p); }
-                }
-                clusters = new List<Cluster>();
-                var cells = new Dictionary<long, List<Cluster>>();
-                for (int ci = 0; ci < mn.Count; ci++)
-                {
-                    // (centres dans le repere de l'editeur : z inverse, comme ses calculs)
-                    Vector3 ce = new Vector3((mn[ci].x + mx[ci].x) / 2f, (mn[ci].y + mx[ci].y) / 2f, -(mn[ci].z + mx[ci].z) / 2f);
-                    int kx = Mathf.FloorToInt(ce.x / 0.5f), ky = Mathf.FloorToInt(ce.y / 0.5f), kz = Mathf.FloorToInt(ce.z / 0.5f);
-                    Cluster hit = null;
-                    for (int dx = -1; dx <= 1 && hit == null; dx++) for (int dy = -1; dy <= 1 && hit == null; dy++) for (int dz = -1; dz <= 1 && hit == null; dz++)
-                    {
-                        List<Cluster> l;
-                        if (!cells.TryGetValue(CellKey(kx + dx, ky + dy, kz + dz), out l)) continue;
-                        foreach (Cluster cl in l) if ((cl.C - ce).magnitude < 0.35f) { hit = cl; break; }
-                    }
-                    if (hit == null)
-                    {
-                        hit = new Cluster { C = ce }; clusters.Add(hit);
-                        long ck = CellKey(kx, ky, kz); List<Cluster> l;
-                        if (!cells.TryGetValue(ck, out l)) cells[ck] = l = new List<Cluster>();
-                        l.Add(hit);
-                    }
-                    hit.Tris.AddRange(ctris[ci]);
-                }
-                plantCache[src] = clusters;
+                int root = find(tri[k * 3]), ci;
+                if (!comps.TryGetValue(root, out ci)) { ci = mn.Count; comps[root] = ci; mn.Add(new Vector3(1e9f, 1e9f, 1e9f)); mx.Add(new Vector3(-1e9f, -1e9f, -1e9f)); ctris.Add(new List<int>()); }
+                ctris[ci].Add(k);
+                for (int c = 0; c < 3; c++) { Vector3 p = v[tri[k * 3 + c]]; mn[ci] = Vector3.Min(mn[ci], p); mx[ci] = Vector3.Max(mx[ci], p); }
             }
+            var clusters = forest.Clusters;
+            var cells = new Dictionary<long, List<Cluster>>();
+            for (int ci = 0; ci < mn.Count; ci++)
+            {
+                // (centres dans le repere de l'editeur : z inverse, comme ses calculs)
+                Vector3 ce = new Vector3((mn[ci].x + mx[ci].x) / 2f, (mn[ci].y + mx[ci].y) / 2f, -(mn[ci].z + mx[ci].z) / 2f);
+                int kx = Mathf.FloorToInt(ce.x / 0.5f), ky = Mathf.FloorToInt(ce.y / 0.5f), kz = Mathf.FloorToInt(ce.z / 0.5f);
+                Cluster hit = null;
+                for (int dx = -1; dx <= 1 && hit == null; dx++) for (int dy = -1; dy <= 1 && hit == null; dy++) for (int dz = -1; dz <= 1 && hit == null; dz++)
+                {
+                    List<Cluster> l;
+                    if (!cells.TryGetValue(CellKey(kx + dx, ky + dy, kz + dz), out l)) continue;
+                    foreach (Cluster cl in l) if ((cl.C - ce).magnitude < 0.35f) { hit = cl; break; }
+                }
+                if (hit == null)
+                {
+                    hit = new Cluster { C = ce }; clusters.Add(hit);
+                    long ck = CellKey(kx, ky, kz); List<Cluster> l;
+                    if (!cells.TryGetValue(ck, out l)) cells[ck] = l = new List<Cluster>();
+                    l.Add(hit);
+                }
+                hit.Tris.AddRange(ctris[ci]);
+            }
+        }
+
+        static Mesh ExtractPlant(Mesh src, Transform t, Vector3 key, Forest forest)
+        {
+            Vector3[] v = forest.Vertices;
+            var tri = forest.Triangles; var subOf = forest.Submeshes;
+            var clusters = forest.Clusters;
             Vector3 want = new Vector3(key.x, key.y, -key.z);
             Cluster best = null; float bd = float.MaxValue;
             foreach (Cluster cl in clusters) { float d = (cl.C - want).sqrMagnitude; if (d < bd) { bd = d; best = cl; } }
@@ -769,7 +798,7 @@ namespace MWCoop
             Vector3 bmn = new Vector3(1e9f, 1e9f, 1e9f), bmx = new Vector3(-1e9f, -1e9f, -1e9f);
             foreach (int k in best.Tris) for (int c = 0; c < 3; c++) { Vector3 p = v[tri[k * 3 + c]]; bmn = Vector3.Min(bmn, p); bmx = Vector3.Max(bmx, p); }
             Vector3 o = (bmn + bmx) / 2f; o[up] = row[up] >= 0 ? bmn[up] : bmx[up];
-            Vector3[] n0 = src.normals; Vector2[] uv0 = src.uv, uv20 = src.uv2; Color[] c0 = src.colors; Vector4[] t0 = src.tangents;   // (couleurs des sommets : l'ombrage du feuillage)
+            Vector3[] n0 = forest.Normals; Vector2[] uv0 = forest.UV, uv20 = forest.UV2; Color[] c0 = forest.Colors; Vector4[] t0 = forest.Tangents;
             bool hasC = c0 != null && c0.Length == v.Length, hasU2 = uv20 != null && uv20.Length == v.Length, hasT = t0 != null && t0.Length == v.Length;
             var map = new Dictionary<int, int>(); var nv = new List<Vector3>(); var nn = new List<Vector3>(); var nuv = new List<Vector2>();
             var nc = new List<Color>(); var nuv2 = new List<Vector2>(); var ntg = new List<Vector4>();

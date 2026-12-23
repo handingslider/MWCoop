@@ -749,6 +749,8 @@ namespace MWCoop
             q.GetComponent<MeshRenderer>().sharedMaterial = st.ClockMat;
         }
         static Transform clockHour, clockMinute; static float clockFind;
+        static PlayMakerFSM clockSun;
+        static float nextSunLook;
         static int GameMinutes()
         {
             if ((clockHour == null || clockMinute == null) && Time.time >= clockFind)
@@ -761,10 +763,17 @@ namespace MWCoop
             int min = Mathf.RoundToInt(clockMinute.localEulerAngles.y / 6f) % 60;
             int h12 = ((Mathf.RoundToInt((clockHour.localEulerAngles.y - min * 0.5f) / 30f) % 12) + 12) % 12;
             int h24 = h12;
-            PlayMakerFSM sun = Game.FindFsm("MAP/SUN/Pivot/SUN", "Color");
-            if (sun != null && sun.Fsm.Initialized)
+            // Toutes les montres lisent le meme soleil. Ne pas parcourir la scene
+            // a chaque image pour retrouver son automate.
+            if (clockSun == null && Time.time >= nextSunLook)
             {
-                int slot = sun.FsmVariables.GetFsmInt("Time").Value % 24;
+                nextSunLook = Time.time + 1f;
+                GameObject go = Game.FindStatic("MAP/SUN/Pivot/SUN");
+                if (go != null) clockSun = Game.FsmOn(go, "Color");
+            }
+            if (clockSun != null && clockSun.gameObject.activeInHierarchy && clockSun.Fsm.Initialized)
+            {
+                int slot = clockSun.FsmVariables.GetFsmInt("Time").Value % 24;
                 int d0 = Mathf.Abs(h12 - slot), d1 = Mathf.Abs(h12 + 12 - slot);
                 d0 = Mathf.Min(d0, 24 - d0); d1 = Mathf.Min(d1, 24 - d1);
                 if (d1 < d0) h24 = h12 + 12;

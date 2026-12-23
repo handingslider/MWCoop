@@ -130,6 +130,8 @@ namespace MWCoop
             public bool HornRemote, HornWas, HornSet;
             public float[] WheelRot;
             public Sim[] Sims = new Sim[0];     // etat de la simulation (SimVars)
+            public int JointFrame = -1;
+            public Joint[] FrameJoints;
             public float ClaimAt = -10f;       // poussee en voiture reclamee ici a une voiture gardee par un autre (dossier #24)
             public float AuthorityUntil;        // on vient de la rendre : l'instantane de l'hote (voiture garee) attend
             public bool SimLogged;
@@ -228,6 +230,19 @@ namespace MWCoop
         static float nextHitchScan;
         public static bool HitchCarried(int index) { return hitchSent.Contains(index); }
 
+        // Les recherches d'attelage et de chargement lisent les memes hierarchies
+        // pour chaque vehicule et chaque objet proche. Les liaisons restent lues en direct.
+        static Joint[] ReadJoints(Car car)
+        {
+            int frame = Time.frameCount;
+            if (car.JointFrame != frame)
+            {
+                car.FrameJoints = car.Body.GetComponentsInChildren<Joint>();
+                car.JointFrame = frame;
+            }
+            return car.FrameJoints;
+        }
+
         static void HitchScan(float now)
         {
             if (now < nextHitchScan) return;
@@ -236,11 +251,14 @@ namespace MWCoop
             foreach (Car a in cars)
             {
                 if (a.Body == null || !a.Body.gameObject.activeInHierarchy) continue;
-                foreach (Joint j in a.Body.GetComponentsInChildren<Joint>())
+                foreach (Joint j in ReadJoints(a))
                 {
-                    if (j == null || j.connectedBody == null || j is SpringJoint || Tow.IsRope(j)) continue;
+                    if (j == null || j is SpringJoint || Tow.IsRope(j)) continue;
+                    Rigidbody connected = j.connectedBody;
+                    if (connected == null) continue;
+                    Transform target = connected.transform;
                     Car b = null;
-                    foreach (Car x in cars) if (x != a && x.Body != null && (x.Body == j.connectedBody || j.connectedBody.transform.IsChildOf(x.T))) { b = x; break; }
+                    foreach (Car x in cars) if (x != a && x.Body != null && (x.Body == connected || target.IsChildOf(x.T))) { b = x; break; }
                     if (b == null) continue;
                     bool dup = false;
                     foreach (KeyValuePair<int, int> kv in found) if ((kv.Key == a.Index && kv.Value == b.Index) || (kv.Key == b.Index && kv.Value == a.Index)) dup = true;
@@ -286,10 +304,10 @@ namespace MWCoop
             foreach (Car o in cars)
             {
                 if (o == c || o.Body == null || !o.Body.gameObject.activeInHierarchy) continue;
-                foreach (Joint j in o.Body.GetComponentsInChildren<Joint>())
+                foreach (Joint j in ReadJoints(o))
                     if (j != null && j.connectedBody != null && !(j is SpringJoint) && !Tow.IsRope(j) && (j.connectedBody == c.Body || j.connectedBody.transform.IsChildOf(c.T))) return true;
             }
-            foreach (Joint j in c.Body.GetComponentsInChildren<Joint>())
+            foreach (Joint j in ReadJoints(c))
             {
                 if (j == null || j.connectedBody == null || j is SpringJoint || Tow.IsRope(j)) continue;
                 foreach (Car o in cars) if (o != c && o.Body != null && (o.Body == j.connectedBody || j.connectedBody.transform.IsChildOf(o.T))) return true;
@@ -416,7 +434,7 @@ namespace MWCoop
         public static bool IsCarBody(Rigidbody rb)
         {
             if (rb == null) return false;
-            if (rb.GetComponent("CarDynamics") == null) return IsModVehicle(rb);
+            if (rb.GetComponent<CarDynamics>() == null) return IsModVehicle(rb);
             return rb.transform.parent == null || rb.GetComponent<AxisCarController>() != null;
         }
 
@@ -653,7 +671,7 @@ namespace MWCoop
                 if (!known) found.Add(rb);
             }
             // Pieces montees depuis (batterie de la CORRIS) : variables de simulation revues.
-            foreach (Car c in cars) if (c.Body != null) FindSims(c);
+            foreach (Car c in cars) if (c.Body != null) FindSims(c, c.Body.GetComponentsInChildren<PlayMakerFSM>(true));
             if (found.Count == 0) return;
             found.Sort(CompareBodies);
             var added = new List<string>();
@@ -699,7 +717,7 @@ namespace MWCoop
             var car = new Car { Name = go.name, T = go.transform, Body = rb,
                                 Dt = go.GetComponent<Drivetrain>(), Wheels = go.GetComponentsInChildren<Wheel>(true),
                                 Axis = go.GetComponent<AxisCarController>(), Sound = go.GetComponent<SoundController>(),
-                                Mod = go.GetComponent("CarDynamics") == null };
+                                Mod = go.GetComponent<CarDynamics>() == null };
             if (car.Mod)
             {
                 car.ModDt = go.GetComponent("SnowmobileDrivetrain");
@@ -720,9 +738,10 @@ namespace MWCoop
             car.SoundObjsWas = new bool[snd.Count];
             car.SoundPitch = new float[snd.Count];
             car.SoundVol = new float[snd.Count];
-            foreach (PlayMakerFSM f in go.GetComponentsInChildren<PlayMakerFSM>(true))
+            PlayMakerFSM[] fsms = go.GetComponentsInChildren<PlayMakerFSM>(true);
+            foreach (PlayMakerFSM f in fsms)
                 if (f.FsmName == "PlayerTrigger" && f.gameObject.name.StartsWith("DriveTrigger")) { car.Drive = f; break; }
-            foreach (PlayMakerFSM f in go.GetComponentsInChildren<PlayMakerFSM>(true))
+            foreach (PlayMakerFSM f in fsms)
                 // (KEKMET : "Motor running", demarre par "Start engine", coupe par "State 1" -- avant, pas d'automate de
                 // demarreur pour lui : moteur jamais repris en marche par un autre joueur, cale aussitot ; jamais coupe sur la
                 // copie, qui tournait sans fin ; retour de Hall0wMan, 11/10)
@@ -730,23 +749,39 @@ namespace MWCoop
                 { car.Starter = f; car.RunState = f.Fsm.GetState("Running") != null ? "Running" : "Motor running"; break; }
             foreach (AudioSource a in go.GetComponentsInChildren<AudioSource>(true))
                 if (a.gameObject.name == "CarHorn") { car.Horn = a.gameObject; break; }
-            foreach (PlayMakerFSM f in go.GetComponentsInChildren<PlayMakerFSM>(true))
+            foreach (PlayMakerFSM f in fsms)
                 if (f.FsmName == "Data" && f.gameObject.name.StartsWith("HeatSource")) { car.Heat = f.FsmVariables.FindFsmFloat("Temperature"); break; }
-            FindSims(car);
+            FindSims(car, fsms);
             return car;
         }
 
         // Variables de simulation de la voiture (SimVars) ; cle : chemin sous la voiture, automate, variable (+ rang).
-        static void FindSims(Car c)
+        static readonly Dictionary<string, List<int>> simRows = IndexSimRows();
+        static Dictionary<string, List<int>> IndexSimRows()
+        {
+            var result = new Dictionary<string, List<int>>();
+            for (int row = 0; row < SimVars.Length; row++)
+            {
+                string name = SimVars[row][0];
+                List<int> rows;
+                if (!result.TryGetValue(name, out rows)) result[name] = rows = new List<int>();
+                rows.Add(row);
+            }
+            return result;
+        }
+
+        static void FindSims(Car c, PlayMakerFSM[] fsms)
         {
             var list = new List<Sim>();
             var seen = new Dictionary<string, int>();
-            foreach (PlayMakerFSM f in c.Body.GetComponentsInChildren<PlayMakerFSM>(true))
+            foreach (PlayMakerFSM f in fsms)
             {
-                for (int row = 0; row < SimVars.Length; row++)
+                List<int> rows;
+                if (!simRows.TryGetValue(f.FsmName ?? "", out rows)) continue;
+                foreach (int row in rows)
                 {
                     string[] sv = SimVars[row];
-                    if (f.FsmName != sv[0] || (sv[1].Length > 0 && !f.gameObject.name.StartsWith(sv[1]))) continue;
+                    if (sv[1].Length > 0 && !f.gameObject.name.StartsWith(sv[1])) continue;
                     // (compteur : My Summer Car seulement -- sur My Winter Car le compteur du taxi a d'autres etats, non verifie ;
                     // [Test] CompteurSuivi=0 : comme avant)
                     if (row == OdoRow && (!Game.Msc || Config.GetInt("Test", "CompteurSuivi", 1) == 0)) continue;
@@ -1995,7 +2030,7 @@ namespace MWCoop
             foreach (Car c in cars)
             {
                 if (c.Body == null || ReferenceEquals(c.Body, item) || (c.Body.position - at).sqrMagnitude > 100f) continue;
-                foreach (Joint j in c.Body.GetComponentsInChildren<Joint>())
+                foreach (Joint j in ReadJoints(c))
                     if (j != null && ReferenceEquals(j.connectedBody, item) && !Tow.IsRope(j)) return c;
             }
             return null;

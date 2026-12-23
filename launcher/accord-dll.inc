@@ -250,6 +250,7 @@ static void DbPress(DbState &s, int i)
 {
     if (i < 0 || i >= (int)s.btns.size() || !DbArmed(s, s.btns[i])) return;
     if (s.btns[i].id == DB_REMOVE && s.sel < 0) return;
+    MenuClick();
     s.result = s.btns[i].id;
 }
 static void DbScrollTo(DbState &s, float v) { s.scroll = max(0.0f, min(v, DbMaxScroll(s))); DbRender(s); }

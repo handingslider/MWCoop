@@ -335,7 +335,12 @@ namespace MWCoop
         {
             get { int f = Time.frameCount; if (f != mainCamFrame || mainCam == null) { mainCamFrame = f; mainCam = Camera.main; } return mainCam; }
         }
-        public static void LevelChanged() { levelFrame = -1; mainCamFrame = -1; gBools.Clear(); gFloats.Clear(); }
+        public static void LevelChanged()
+        {
+            levelFrame = mainCamFrame = -1;
+            rootsLevel = allFsmsLevel = -1;   // y compris un rechargement du meme niveau
+            gBools.Clear(); gFloats.Clear();
+        }
 
         // Tous les automates (actifs ou non), releve partage par les modules qui balaient tout periodiquement : un seul
         // Resources.FindObjectsOfTypeAll toutes les 3 s au plus (70-90 ms chacun sur une grande scene ; une douzaine de
@@ -486,13 +491,19 @@ namespace MWCoop
             return t != null ? t.gameObject : null;
         }
 
-        public static GameObject FindAny(string path)
+        public static GameObject FindAny(string path) { return FindPath(path, true); }
+
+        // Racines fixes du decor, parfois propres a un seul jeu. Les enfants (LOD, etc.)
+        // restent cherches en direct, mais une racine absente ne justifie pas un releve.
+        public static GameObject FindStatic(string path) { return FindPath(path, false); }
+
+        static GameObject FindPath(string path, bool rescan)
         {
             int slash = path.IndexOf('/');
             string rootName = slash < 0 ? path : path.Substring(0, slash), rest = slash < 0 ? null : path.Substring(slash + 1);
             if (rootsByName == null || rootsLevel != Application.loadedLevel) { rootMiss.Clear(); rootMissLogs = 0; ScanRoots(); }
             GameObject g = FindIn(rootName, rest);
-            if (g != null) return g;
+            if (g != null || !rescan) return g;
             // Absent : racine creee (ou remplacee) depuis le releve ? Seulement si la racine elle-meme manque : racine la mais
             // objet absent dessous (un PNJ pas encore cree, JOBS/HouseWood1/.../WoodCaller1), un nouveau releve n'y change
             // rien -- il revenait toutes les 5 s, 24 releves par minute (journaux de HowardCS, 11/10).

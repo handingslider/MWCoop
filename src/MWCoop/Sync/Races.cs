@@ -145,7 +145,7 @@ namespace MWCoop
             if (!Session.Active || !PlayerSync.InGame) return;
             float now = Time.realtimeSinceStartup;
             // Pilotes humains de la glace : a part, une erreur la-dedans ne doit pas arreter les voitures IA (1 trace / 10 s).
-            try { IceRace.Update(); }
+            try { if (!Game.Msc) IceRace.Update(); }
             catch (System.Exception e) { if (now >= nextIceError) { nextIceError = now + 10f; Log.Error("glace : " + e); } }
             if (!built) { if (buildAt > 0 && now >= buildAt) Build(); return; }
             FindResults();

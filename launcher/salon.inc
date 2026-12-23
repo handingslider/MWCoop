@@ -108,17 +108,11 @@ static void MakeSound(std::vector<uint8_t> &w, std::initializer_list<float> note
             buf[start + i] += env * (sinf(6.2831853f * f * t) + 0.25f * sinf(6.2831853f * f * 2 * t));
         }
     }
-    uint32_t data = total * 2;
-    w.resize(44 + data);
-    uint8_t *p = w.data();
-    auto u32 = [&](int at, uint32_t v) { memcpy(p + at, &v, 4); };
-    auto u16 = [&](int at, uint16_t v) { memcpy(p + at, &v, 2); };
-    memcpy(p, "RIFF", 4); u32(4, 36 + data); memcpy(p + 8, "WAVEfmt ", 8); u32(16, 16); u16(20, 1); u16(22, 1);
-    u32(24, rate); u32(28, rate * 2); u16(32, 2); u16(34, 16); memcpy(p + 36, "data", 4); u32(40, data);
+    uint8_t *p = BeginMonoWav(w, rate, total);
     for (int i = 0; i < total; i++) {
         float v = max(-1.0f, min(1.0f, buf[i] * vol));
         int16_t sv = (int16_t)(v * 32767);
-        memcpy(p + 44 + i * 2, &sv, 2);
+        memcpy(p + i * 2, &sv, 2);
     }
 }
 static void LobbySound(int which)

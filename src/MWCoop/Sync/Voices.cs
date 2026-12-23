@@ -112,7 +112,12 @@ namespace MWCoop
             {
                 if (x.Src == null) continue;
                 bool playing = x.Src.isPlaying;
-                bool started = playing && (!x.Was || x.Src.clip != x.LastClip || x.Src.time + 0.05f < x.LastTime);
+                // La plupart des variantes sont silencieuses. Ne pas relire leur
+                // clip natif a chaque tour ; conserver le dernier pour SendStop.
+                if (!playing && !x.Was && !x.Sent) continue;
+                AudioClip clip = playing ? x.Src.clip : null;
+                float time = playing ? x.Src.time : 0f;
+                bool started = playing && (!x.Was || clip != x.LastClip || time + 0.05f < x.LastTime);
                 // Replique envoyee finie ou remplacee ; coupee avant la fin de son clip : arret envoye.
                 if (x.Sent && (started || !playing))
                 {
@@ -120,9 +125,9 @@ namespace MWCoop
                     if (!playing && x.LastClip != null && x.LastTime < x.LastClip.length - 0.3f) SendStop(x);
                 }
                 x.Was = playing;
-                x.LastTime = playing ? x.Src.time : 0f;
-                x.LastClip = x.Src.clip;
-                if (!playing || x.Src.clip == null) continue;
+                x.LastTime = time;
+                x.LastClip = clip;
+                if (!playing || clip == null) continue;
                 Vector3 pos = x.Src.transform.position;
                 if (x.Npc)
                 {

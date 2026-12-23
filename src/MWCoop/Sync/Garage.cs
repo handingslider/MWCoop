@@ -283,12 +283,12 @@ namespace MWCoop
 
         static void ScanLifts()
         {
-            var roots = new HashSet<GameObject>(Recon.SceneRoots());
             int added = 0;
             foreach (Object o in Game.AllFsms())
             {
                 var f = (PlayMakerFSM)o; if (f == null) continue;
-                if (f == null || f.hideFlags != HideFlags.None || liftKnown.Contains(f)) continue;
+                if (f.FsmName != "Use" && f.FsmName != "Usage") continue;
+                if (f.hideFlags != HideFlags.None || liftKnown.Contains(f)) continue;
                 Transform p = f.transform.parent;
                 if (p == null) continue;
                 string on = f.gameObject.name;
@@ -297,7 +297,8 @@ namespace MWCoop
                 else if (f.FsmName == "Use" && on == "Trigger" && p.name == "floor jack(itemx)") { kind = K_CRICR; root = p; var = "Y"; }
                 else if (f.FsmName == "Use" && on == "Functions" && p.name == "Lifter") { kind = K_PONT; root = p; var = "PlatformPos"; }
                 else if (f.FsmName == "Usage" && on == "Trigger" && p.name == "Pump" && p.parent != null && p.parent.name == "motor hoist(itemx)") { kind = K_PALAN; root = p.parent; var = "Angle"; }
-                if (kind < 0 || !roots.Contains(f.transform.root.gameObject)) continue;   // (modeles hors scene)
+                // Meme filtre que Recon.SceneRoots, seulement sur les candidats.
+                if (kind < 0 || p.root.gameObject.hideFlags != HideFlags.None) continue;
                 FsmFloat lv = f.FsmVariables.FindFsmFloat(var);
                 if (lv == null) continue;
                 liftKnown.Add(f);

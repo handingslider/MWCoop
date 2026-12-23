@@ -139,7 +139,11 @@ namespace MWCoop
 
         static void Scan()
         {
-            foreach (Object o in Resources.FindObjectsOfTypeAll(typeof(Transform)))
+            // Sur MSC seule la table de la cabane est suivie. Garder le balayage
+            // pour un chemin modifie et pour les machines multiples de MWC.
+            GameObject table = Game.Msc ? Game.FindStatic(VenttiTable) : null;
+            Object[] candidates = table != null ? new Object[] { table.transform } : Resources.FindObjectsOfTypeAll(typeof(Transform));
+            foreach (Object o in candidates)
             {
                 var t = (Transform)o;
                 if (t.gameObject.hideFlags != HideFlags.None || !IsMachine(t) || !t.root.gameObject.activeInHierarchy) continue;

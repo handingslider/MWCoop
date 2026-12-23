@@ -1927,7 +1927,7 @@ static bool CarMouseDown(float x, float y)
     if (PersoPageMouseDown(x, y)) return true;   // (onglets de la page)
     if (g_addonsTab) return false;   // (Addons : cartes et boutons par HotZone)
     int s = CarSwatchAt(x, y);
-    if (s >= 0) { CarSetColor(CarSwatchColor(s)); return true; }
+    if (s >= 0) { MenuClick(); CarSetColor(CarSwatchColor(s)); return true; }
     if (g_car.state == 1 && !g_vinView && !g_paintView && kCarView.Contains(x, y) && !g_paintBtnRect.Contains(x, y) && !g_dentBtnRect.Contains(x, y)) {
         g_carDrag = true;
         g_carDragX = x; g_carDragY = y;

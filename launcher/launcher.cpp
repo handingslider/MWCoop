@@ -1,4 +1,4 @@
-﻿// MWCoop - lanceur (MWCoop.exe, a poser dans le dossier du jeu, livre dans le paquet). Porte de celui de SACoop.
+// MWCoop - lanceur (MWCoop.exe, a poser dans le dossier du jeu, livre dans le paquet). Porte de celui de SACoop.
 //
 //  - Fenetre sans cadre ("layered", alpha par pixel) de 1280 x 800 : depuis 0.42 (lanceur 2026, ui.inc / uikit.inc),
 //    une scene d'aurore boreale dessinee au demarrage, des cartes de verre depoli, une barre de navigation a gauche
@@ -267,6 +267,7 @@ static std::atomic<bool> g_hostUdpTest(false);      // invite : l'hote fait le t
 static std::wstring g_launchWarn;                   // ecran d'attente : avertissement (UDP non confirme)
 static uint64_t g_sHost;                            // salon Steam : compte de l'hote (HoteSteam de lancement.ini ; steam.inc)
 static std::wstring g_sHostName;                    // ... et son nom Steam
+static int g_steamUp;      // 1 : Steam pret dans le lanceur (steam.inc)
 static void SteamDown();
 // Russe : la traduction du texte anglais (ru.inc, generee par ru_gen.py), l'anglais s'il n'y est pas.
 #include "ru.inc"
@@ -358,6 +359,8 @@ static void TestLog(const char *fmt, ...)
 // demarre et comment il lance le jeu -- un lancement par Steam qui ne charge pas le mod s'y relit (zip des journaux).
 static std::wstring g_launcherLog;
 static bool g_fromSteam;   // demarre par Steam (option de lancement "<MWCoop.exe>" %command%)
+static bool g_steamChild;  // cette partie a herite de la session Steam du lanceur
+static const wchar_t *DesktopLaunchKey() { return g_game == GAME_MSC ? L"BureauMSC" : L"BureauMWC"; }
 static void LaunchLog(const char *fmt, ...)
 {
     static char b[16384];   // (liste des DLL du jeu, mode debogage)
@@ -405,12 +408,12 @@ static bool ShellOpen(const std::wstring &target);   // (ouverture d'une adresse
 static int g_shellTest, g_shellTestCalls, g_shellOpenDepth, g_shellOpenDepthMax;   // (essais : bouchon de ShellExecute et code rendu, appels, profondeur de ShellOpen -- fenetre.inc)
 static bool FileExists(const std::wstring &p) { DWORD a = GetFileAttributesW(p.c_str()); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY); }
 static std::wstring DirOf(const std::wstring &p) { size_t k = p.find_last_of(L"\\/"); return k == std::wstring::npos ? L"" : p.substr(0, k + 1); }
-static bool ReadAll(const std::wstring &p, std::vector<unsigned char> &out)
+static bool ReadAll(const std::wstring &p, std::vector<unsigned char> &out, DWORD limit = MAXDWORD)
 {
     HANDLE f = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     if (f == INVALID_HANDLE_VALUE) return false;
     DWORD size = GetFileSize(f, NULL), got = 0;
-    bool ok = size != INVALID_FILE_SIZE;
+    bool ok = size != INVALID_FILE_SIZE && size <= limit;
     if (ok) {
         out.resize(size);
         ok = size == 0 || (ReadFile(f, out.data(), size, &got, NULL) && got == size);
@@ -592,17 +595,18 @@ static void SteamLibraries(std::vector<std::wstring> &out)
     }
 }
 
-static std::wstring FindGame()
+static std::wstring FindGameOf(int game)
 {
-    if (IsGameDir(g_dir)) return g_dir;
+    const GameDef &gd = kGames[game];
+    if (IsGameDirOf(g_dir, game)) return g_dir;
     wchar_t saved[MAX_PATH] = L"";
-    GetPrivateProfileStringW(L"Lanceur", GM().iniDir, L"", saved, MAX_PATH, g_iniLauncher.c_str());
-    if (saved[0] && IsGameDir(WithSlash(saved))) return WithSlash(saved);
+    GetPrivateProfileStringW(L"Lanceur", gd.iniDir, L"", saved, MAX_PATH, g_iniLauncher.c_str());
+    if (saved[0] && IsGameDirOf(WithSlash(saved), game)) return WithSlash(saved);
     std::vector<std::wstring> libs;
     SteamLibraries(libs);
     for (const std::wstring &l : libs) {
-        std::wstring d = l + L"steamapps\\common\\" + GM().steamDir + L"\\";
-        if (IsGameDir(d)) return d;
+        std::wstring d = l + L"steamapps\\common\\" + gd.steamDir + L"\\";
+        if (IsGameDirOf(d, game)) return d;
     }
     return L"";
 }
@@ -2021,7 +2025,7 @@ enum { B_HOST, B_JOIN, B_SOLO, B_EXE, B_BUY, B_THEME, B_CLOSE, B_MIN, B_LOGS, B_
 // jeu, pair-a-pair par les relais de Valve : ni port ni pare-feu). Garde dans [Lanceur] Reseau, passe au mod par
 // lancement.ini (Reseau=).
 static bool g_steamNet = false;
-static int g_autoLaunch = -1;   // essai /lancer solo|hote : vrai lancement du jeu, fenetre du lanceur cachee
+static int g_autoLaunch = -1;   // essai /lancer solo|solocoop|hote : vrai lancement du jeu, fenetre du lanceur cachee
 static bool g_mscOn = true;                          // [Lanceur] MSCLoader : le charger au lancement (onglet MODS, mods.inc)
 static int g_mscOwnPref = -1;                        // [Lanceur] MSCLoaderMWCoop : 1 celui de MWCoop, 0 l'officiel, -1 pas choisi (mods.inc)
 static bool MscOwn();
@@ -2082,9 +2086,10 @@ static void UpdateButtons()
 
 
 // ---------------------------------------------------------------- dessin
+static bool GameMenuStyle();
 static void RoundRect(GraphicsPath &p, RectF r, float rad)
 {
-    if (g_game == GAME_MSC && r.Width > r.Height && r.Height >= 8) { p.AddRectangle(r); return; }
+    if (GameMenuStyle() && r.Width > r.Height && r.Height >= 8) { p.AddRectangle(r); return; }
     float d = rad * 2;
     p.AddArc(r.X, r.Y, d, d, 180, 90);
     p.AddArc(r.X + r.Width - d, r.Y, d, d, 270, 90);
@@ -2147,15 +2152,31 @@ static Theme kEte = {
     Color(22, 255, 255, 255), Color(42, 255, 230, 170), Color(255, 14, 12, 10), Color(255, 34, 28, 22),
     Color(255, 255, 255, 0), Color(255, 255, 255, 255), Color(255, 30, 22, 6), Color(230, 80, 64, 30),
     Color(255, 140, 230, 150), Color(255, 255, 196, 107), Color(255, 255, 120, 110), Color(255, 99, 35, 17) };
+// Menu de My Winter Car : panneaux bleu pétrole (#124D65), cadres blancs, commandes jaunes.
+static const Color kWinterBlue(255, 18, 77, 101);
+static Theme kHiver = {
+    Color(255, 255, 255, 255), Color(255, 219, 239, 247), kWinterBlue, Color(255, 255, 255, 255), Color(66, 220, 246, 255),
+    Color(14, 255, 255, 255), Color(40, 225, 248, 255), Color(85, 208, 236, 255), Color(85, 3, 28, 43),
+    Color(64, 3, 28, 43), Color(140, 216, 240, 250), Color(255, 172, 205, 217),
+    Color(44, 3, 28, 43), Color(42, 225, 248, 255), Color(245, 9, 52, 72), Color(20, 255, 255, 255), Color(42, 225, 248, 255),
+    Color(245, 12, 56, 78), Color(255, 27, 99, 125), Color(255, 6, 26, 43), kWinterBlue,
+    Color(255, 255, 255, 0), Color(255, 255, 255, 255), Color(255, 5, 29, 39), Color(245, 28, 100, 125),
+    Color(255, 148, 251, 193), Color(255, 255, 205, 110), Color(255, 255, 151, 144), kWinterBlue };
 static bool g_dark;
-enum { THEME_SOMBRE, THEME_CLAIR, THEME_AURORE, THEME_GARAGE, THEME_ETE, THEME_N };
-static int g_theme = THEME_SOMBRE;   // [Lanceur] Theme=sombre|clair|aurore|garage (absent : celui de Windows) ; g_dark suit (tout sauf clair)
+enum { THEME_SOMBRE, THEME_CLAIR, THEME_AURORE, THEME_GARAGE, THEME_ETE, THEME_HIVER, THEME_N };
+static int g_theme = THEME_SOMBRE;
+static int DefaultGameTheme() { return g_game == GAME_MSC ? THEME_ETE : THEME_HIVER; }
+static bool GameMenuStyle() { return g_game == GAME_MSC || g_theme == THEME_HIVER; }
 static int g_aurore = 2;   // aurore et neige du fond : 0 off, 1 calme, 2 vivant ([Lanceur] Aurore, Reglages > Theme)
 static bool g_glass = true;   // [Lanceur] Verre : cartes en verre depoli (scene floutee dessous) ou opaques
 static int g_densite = 1;     // [Lanceur] Densite : 0 aeree, 1 normale, 2 compacte (pas des lignes des pages)
 static int g_texte = 100;     // [Lanceur] Texte : taille du texte en % (80..110, toutes les polices)
 static Theme kSoft;   // nouvelle interface : les jetons Soft UI (soft.inc SoftThemeApply) sous les noms de l'ancien theme -- toutes les pages d'avant les prennent
-static Theme &ThemeTab() { if (g_newUi) return kSoft; return g_theme == THEME_CLAIR ? kLight : g_theme == THEME_AURORE ? kAurore : g_theme == THEME_GARAGE ? kGarage : g_theme == THEME_ETE ? kEte : kDark; }
+static Theme &ThemeTab()
+{
+    static Theme *const themes[THEME_N] = { &kDark, &kLight, &kAurore, &kGarage, &kEte, &kHiver };
+    return g_newUi ? kSoft : *themes[g_theme];
+}
 static float UiTextScale() { return g_texte / 100.0f; }
 // Cle de la scene de fond (ui.inc) : refaite quand le theme, l'aurore ou le verre changent.
 static int SceneKey() { return g_theme + g_aurore * 8 + (g_glass ? 32 : 0) + (g_game == GAME_MSC ? 64 : 0); }
@@ -2197,7 +2218,7 @@ static const ScenePal &ScenePalette()
           { Color(0, 255, 255, 255), Color(0, 255, 255, 255), Color(0, 255, 255, 255), Color(0, 255, 255, 255) },
           Color(255, 120, 160, 140), Color(255, 90, 140, 100), Color(255, 40, 80, 52), Color(255, 70, 112, 70), Color(255, 120, 176, 90), Color(255, 86, 140, 64), Color(160, 150, 196, 110) } };
     if (g_game == GAME_MSC) return summer[g_dark ? 0 : 1];
-    return pal[g_theme >= 0 && g_theme < THEME_N ? g_theme : 0];
+    return pal[g_theme == THEME_HIVER ? THEME_SOMBRE : g_theme];
 }
 #define TH(x) (ThemeTab().x)
 #define kInk TH(ink)
@@ -2543,7 +2564,7 @@ static void EmbedFontLoad()
             } else delete family;
         }
     }
-    LaunchLog("police MSC : %s", g_fugaz ? "Fugaz One" : "secours");
+    LaunchLog("police du menu : %s", g_fugaz ? "Fugaz One" : "secours");
     g_fontCol = new PrivateFontCollection();
     const void *data[3] = {}; DWORD size[3] = {};
     for (int i = 0; i < 3; i++) {   // 6 variable, 7 SemiBold, 8 ExtraBold (launcher.rc)
@@ -2639,7 +2660,7 @@ struct UiFont : Font
 // Police des titres : Bahnschrift (Windows 10 et plus, geometrique) si elle est la, sinon Segoe UI.
 static const wchar_t *TitleFont()
 {
-    if (g_game == GAME_MSC) return g_fugaz && !g_ru && !g_ar ? L"Fugaz One" : L"Arial Black";
+    if (GameMenuStyle()) return g_fugaz && !g_ru && !g_ar ? L"Fugaz One" : L"Arial Black";
     static int ok = -1;
     if (ok < 0) { WCHAR n[LF_FACESIZE] = L""; UiFamily(L"Bahnschrift")->GetFamilyName(n); ok = !wcscmp(n, L"Bahnschrift"); }
     return ok ? L"Bahnschrift" : L"Segoe UI";
@@ -2673,7 +2694,7 @@ static void TextF(Graphics &g, const wchar_t *family, const std::wstring &s, Rec
     sf.SetLineAlignment(StringAlignmentCenter);
     sf.SetTrimming(StringTrimmingEllipsisCharacter);
     sf.SetFormatFlags(StringFormatFlagsNoWrap);
-    if (g_game == GAME_MSC && ((font.GetStyle() & FontStyleItalic) || !wcscmp(family, L"Fugaz One")) && c.GetR() > 120) {
+    if (GameMenuStyle() && ((font.GetStyle() & FontStyleItalic) || !wcscmp(family, L"Fugaz One")) && c.GetR() > 120) {
         RectF shadow = r;
         shadow.Offset(1.0f, px >= 18 ? 2.0f : 1.0f);
         SolidBrush black(Color(c.GetA(), 0, 0, 0));
@@ -2682,9 +2703,9 @@ static void TextF(Graphics &g, const wchar_t *family, const std::wstring &s, Rec
     SolidBrush b(c);
     DrawStr(g, s.c_str(), -1, &font, r, &sf, &b);
 }
-static std::wstring SummerCaps(std::wstring s)
+static std::wstring MenuCaps(std::wstring s)
 {
-    if (g_game == GAME_MSC && !s.empty()) CharUpperBuffW(&s[0], (DWORD)s.size());
+    if (!s.empty()) CharUpperBuffW(&s[0], (DWORD)s.size());
     return s;
 }
 // Titre (police des titres, demi-gras).
@@ -2788,6 +2809,7 @@ static void DrawBar(Graphics &g, RectF r, float p)
 }
 
 #include "uikit.inc"
+#include "sound.inc"
 #include "dialog.inc"
 
 // ---------------------------------------------------------------- options (MWCoop\mwcoop.ini, [Coop])
@@ -3257,6 +3279,7 @@ static int SteamGuideHit(float x, float y)
 static void SteamGuideClick(float x, float y)
 {
     int h = SteamGuideHit(x, y);
+    if (h > 0) MenuClick();
     if (g_guideKind == 2) { UiChoiceClick(h); return; }   // (fenetre.inc)
     if (g_guideKind == 1) {   // invitation au Discord
         if (h == 1) ShellOpen(kDiscordUrl);
@@ -3379,6 +3402,7 @@ static void ChooseExe()
         return;
     }
     SetGame(dir);
+    if (g_game == GAME_MSC) LoadMenuClick(dir);
     WritePrivateProfileStringW(L"Lanceur", GM().iniDir, g_gameDir.c_str(), g_iniLauncher.c_str());
     SetStatus(K_NORMAL, L"%s", ModLabel().c_str());
     StartUpdate();
@@ -4164,6 +4188,34 @@ static bool PeerSyncPending(const LobbyPeer &p)
 static std::wstring GuestCopyDir();
 static bool PrepareGuestCopy(const std::wstring &m, bool mods);
 static bool g_syncKeep;   // GO recu : la copie des mods sert au lancement (LobbyClose ne l'oublie pas)
+// Steam doit voir la creation du peripherique D3D de Unity (Maj+Tab et captures).
+// Depuis le bureau, SteamAPI_Init dans le jeu n'arrive qu'apres cette creation.
+static bool StartSteamChild(const std::wstring &exe, const std::wstring &args, const std::wstring &dir)
+{
+    if (GetPrivateProfileIntW(L"Lanceur", DesktopLaunchKey(), 0, g_iniLauncher.c_str())) return false;
+    // Un changement de jeu dans le lanceur peut laisser la session de l'autre jeu active.
+    for (const wchar_t *key : { L"SteamOverlayGameId", L"SteamGameId", L"SteamAppId" }) {
+        wchar_t id[64];
+        DWORD n = GetEnvironmentVariableW(key, id, _countof(id));
+        if (n && (n >= _countof(id) || wcscmp(id, GM().appid))) {
+            LaunchLog("Steam : autre jeu actif (%ls), lancement par le bureau", key);
+            return false;
+        }
+    }
+    std::wstring cmd = L"\"" + exe + L"\" " + args;
+    STARTUPINFOW si = { sizeof(si) };
+    PROCESS_INFORMATION pi = {};
+    if (!CreateProcessW(exe.c_str(), &cmd[0], NULL, NULL, FALSE, 0, NULL, dir.c_str(), &si, &pi)) {
+        LaunchLog("Steam : lancement direct impossible (erreur %lu), essai par le bureau", GetLastError());
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    g_proc = pi.hProcess;
+    g_pid = pi.dwProcessId;
+    LaunchLog("Steam : jeu %lu lance directement avec la session du lanceur", g_pid);
+    return true;
+}
+
 static void Launch(int mode, const char *partie = NULL)
 {
     if (mode == MODE_SOLO || mode == MODE_SOLOCOOP) g_launchWarn.clear();   // (avertissement UDP : salon seulement)
@@ -4242,6 +4294,8 @@ static void Launch(int mode, const char *partie = NULL)
     if (!g_exportDir.empty()) args += g_exportPlaces ? L" -mwcoop-profil places-export -mwcoop-arriereplan" : L" -mwcoop-profil carte-export -mwcoop-arriereplan";   // (export de la carte : fenetre hors de l'ecran)
     // Ray tracing (MWCoopRT.dll) : Unity doit dessiner sur un seul fil pour que le mod s'insere dans son rendu.
     if (kRtShown && GetPrivateProfileIntW(L"Graphismes", L"RayTracing", 0, ModIni().c_str()) == 1) { args += L" -force-gfx-direct"; LaunchLog("ray tracing demande : -force-gfx-direct"); }
+    bool steamReady = g_steamUp == 1;
+    g_steamChild = false;
     SteamDown();   // (le lanceur ne passe plus pour le jeu aupres de Steam)
     // MSCLoader installe mais coupe dans l'onglet MODS : son prechargeur s'arrete tout de suite (rien n'est desinstalle).
     bool mscOff = syncKind ? syncKind == 1 : !g_mscOn;   // (salon : comme l'hote)
@@ -4317,12 +4371,6 @@ static void Launch(int mode, const char *partie = NULL)
         else { LaunchLog("copie de lancement impossible : le jeu part de son dossier (le mod ou MSCLoader risquent de ne pas se charger)"); SetStatus(K_WARN, T(L"Copie de lancement impossible : le jeu part de son dossier (le mod ou MSCLoader risquent de ne pas se charger)", L"Could not prepare the launch copy: starting from the game folder (the mod or MSCLoader may not load)")); }
     }
     if (mscOff) MscOffInCopy(runDir);
-    // Lanceur demarre par Steam (option de lancement "<MWCoop.exe>" %command%) : l'overlay de Steam y est injecte et
-    // passerait au jeu lance d'ici, assez tot pour que la version.dll de Windows passe avant la notre (le mod ne se
-    // chargerait pas, cf. steam_appid.txt). Le jeu est alors lance par l'explorateur, hors de l'arbre de Steam ; ses
-    // reglages sont dans lancement.ini (pas de ligne de commande par ce chemin).
-    // Demarre par Steam (vu au demarrage : ses variables, ou le chemin du jeu en argument) ou overlay deja la : le
-    // 07/10 l'overlay n'a pas ete vu dans le lanceur demarre par Steam, le jeu est parti de lui et le mod ne s'est pas charge.
     if (_wcsicmp(runDir.c_str(), g_gameDir.c_str())) LoaderEnsure(runDir, "copie de lancement");
     {   // notre chargeur, la ou le jeu part (absent ou change : antivirus ?)
         auto info = [](const std::wstring &p) -> std::string {
@@ -4335,14 +4383,10 @@ static void Launch(int mode, const char *partie = NULL)
         LaunchLog("version.dll : jeu %s ; depart %s", info(g_gameDir + L"version.dll").c_str(), info(runDir + L"version.dll").c_str());
     }
     bool overlay = GetModuleHandleW(L"gameoverlayrenderer64.dll") != NULL;
-    bool viaShell = (g_fromSteam || overlay) && !IsWine();   // (Wine : le jeu doit heriter de l'environnement du lanceur)
+    bool viaShell = (g_fromSteam || overlay || steamReady) && !IsWine();
     WineOverrides("lancement");
-    LaunchLog("lancement (mode %d) : %s par %s (demarre par Steam %d, overlay %d)", mode, Narrow(exe, CP_UTF8).c_str(), viaShell ? "l'explorateur" : "le lanceur", (int)g_fromSteam, (int)overlay);
+    LaunchLog("lancement (mode %d) : %s (demarre par Steam %d, overlay %d, API %d)", mode, Narrow(exe, CP_UTF8).c_str(), (int)g_fromSteam, (int)overlay, (int)steamReady);
     std::wstring shellArg = L"\"" + exe + L"\"";
-    // Toujours par le bureau de Windows (0.62) : le lanceur s'est connecte a Steam sous l'identite du jeu (salons), Steam y a
-    // mis sa surcouche, qu'un jeu lance par lui heritait des son demarrage -- la version.dll de Windows passait avant la notre,
-    // MWCoop absent (deux joueurs, 08/10 : « ca ne marche que si je ferme le lanceur apres avoir heberge »). Avant : seulement
-    // quand la surcouche etait vue dans le lanceur.
     if (g_debug) {
         wchar_t v[64];
         std::string env;
@@ -4361,6 +4405,11 @@ static void Launch(int mode, const char *partie = NULL)
         fh = FindFirstFileW((g_gameDir + L"*").c_str(), &fd);
         if (fh != INVALID_HANDLE_VALUE) { do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !CopyKind(fd.cFileName) && !CopyAlso(fd)) rest += " " + Narrow(fd.cFileName, CP_UTF8) + "(" + std::to_string(fd.nFileSizeLow) + (fd.dwFileAttributes & FILE_ATTRIBUTE_READONLY ? ", lecture seule" : "") + ")"; } while (FindNextFileW(fh, &fd)); FindClose(fh); }
         DebugLog("racine du jeu, hors de la copie :%s", rest.empty() ? " (rien)" : rest.c_str());
+    }
+    if (viaShell && g_exportDir.empty() && StartSteamChild(exe, args, runDir)) {
+        g_steamChild = true;
+        done();
+        return;
     }
     if (!IsWine() && ShellRunFromDesktop(exe, args, runDir)) {
         LaunchLog("jeu lance par le bureau de Windows, avec ses arguments");
@@ -6173,10 +6222,10 @@ static void DrawLobbyRightCard(Graphics &g, RectF c, const std::vector<LobbyPeer
             else if (lobby == LB_GUEST) { l1 = g_meReady ? T(L"PRÊT ✓", L"READY ✓") : T(L"PRÊT ?", L"READY?"); l2 = g_meReady ? T(L"Clique pour annuler", L"Click to cancel") : T(L"Clique quand tu es prêt", L"Click when you're ready"); }
             else l1 = T(L"CONNEXION…", L"CONNECTING…");
             bool ready = lobby == LB_GUEST && g_meReady;
-            if (g_game == GAME_MSC) {
-                Color ink = SummerAction(g, r, b.enabled, b.hover > 0.1f, true);
+            if (GameMenuStyle()) {
+                Color ink = MenuAction(g, r, b.enabled, b.hover > 0.1f, true);
                 RectF title(r.X + 12, r.Y + (l2.empty() ? 0 : 7), r.Width - 24, l2.empty() ? r.Height : 28);
-                SummerLabel(g, title, l1, 19, ready ? WithA(kOk, a) : ink);
+                MenuLabel(g, title, l1, 19, ready ? WithA(kOk, a) : ink);
                 if (!l2.empty()) Text(g, FitText(l2, 11.5f, FontStyleBold, r.Width - 24), RectF(r.X + 12, r.Y + 35, r.Width - 24, 20),
                                       11.5f, FontStyleBold, WithA(kInk, a), StringAlignmentFar);
                 continue;
@@ -6191,9 +6240,9 @@ static void DrawLobbyRightCard(Graphics &g, RectF c, const std::vector<LobbyPeer
             }
         } else {
             l1 = lobby == LB_HOST ? T(L"FERMER LE SALON", L"CLOSE THE LOBBY") : lobby == LB_GUEST ? T(L"QUITTER LE SALON", L"LEAVE THE LOBBY") : T(L"ANNULER", L"CANCEL");
-            if (g_game == GAME_MSC) {
-                Color ink = SummerAction(g, r, b.enabled, b.hover > 0.1f, true);
-                SummerLabel(g, RectF(r.X + 12, r.Y, r.Width - 24, r.Height), l1, 16, ink);
+            if (GameMenuStyle()) {
+                Color ink = MenuAction(g, r, b.enabled, b.hover > 0.1f, true);
+                MenuLabel(g, RectF(r.X + 12, r.Y, r.Width - 24, r.Height), l1, 16, ink);
                 continue;
             }
             SolidBrush fb(Mix(TH(btn2), TH(btn2Hot), b.hover)); g.FillPath(&fb, &p);
@@ -6605,6 +6654,7 @@ static int SauveAutoSelfTest(const wchar_t *log)
 static bool LobbyClick(float x, float y)
 {
     int c = LobbyChoiceAt(x, y);
+    if (c >= 0) MenuClick();
     if (c >= 100) { SteamInviteFriend(c - 100); return true; }
     if (c == 50 || c == 51) { SteamShowFriends(c == 51); return true; }
     if (c == 70) { if (g_sync == SY_FAIL) SyncRetry(); else if (g_sync == SY_ASK) SyncAccept(); else if (g_syncNo) SyncDllReask(); return true; }
@@ -7182,7 +7232,7 @@ static void OnButton(int id)
     case B_MAX: WinMaximizeToggle(); break;   // (nouvelle interface : fenetre.inc)
     case B_THEME:   // (lune / soleil : sombre <-> clair ; les autres themes dans Reglages > Theme)
         if (g_newUi) { SoftThemeCircle(PointF(g_btn[B_THEME].r.X + g_btn[B_THEME].r.Width / 2, g_btn[B_THEME].r.Y + g_btn[B_THEME].r.Height / 2)); SoftModeSet(g_softDark ? 0 : 1); }   // (soft.inc : cercle depuis le bouton)
-        else ThemeSet(g_dark ? THEME_CLAIR : THEME_SOMBRE);
+        else ThemeSet(g_dark ? THEME_CLAIR : DefaultGameTheme());
         break;
     case B_LANG: SetLang(g_fr ? L"en" : g_ru ? L"ar" : g_ar ? L"fr" : L"ru"); break;   // FR -> EN -> RU -> AR -> FR
     case B_BUY: ShellOpen(StoreUrl().c_str()); break;
@@ -7403,7 +7453,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         if (wp == 78) {   // essai /lancer : le vrai Launch() une fois la recherche de mise a jour finie
             if (g_busy) return 0;
             KillTimer(h, 78);
-            LaunchLog("essai /lancer : lancement %s (jeu %s, mod %d, version %s, sauvegarde %s)", g_autoLaunch == MODE_HOST ? "hote" : "solo", Narrow(g_gameDir, CP_UTF8).c_str(), (int)g_modOk, Narrow(g_localVer, CP_UTF8).c_str(), Narrow(SaveCurrentProf(), CP_UTF8).c_str());
+            LaunchLog("essai /lancer : lancement %s (jeu %s, mod %d, version %s, sauvegarde %s)", g_autoLaunch == MODE_HOST ? "hote" : g_autoLaunch == MODE_SOLOCOOP ? "solocoop" : "solo", Narrow(g_gameDir, CP_UTF8).c_str(), (int)g_modOk, Narrow(g_localVer, CP_UTF8).c_str(), Narrow(SaveCurrentProf(), CP_UTF8).c_str());
             Launch(g_autoLaunch);
             return 0;
         }
@@ -7564,7 +7614,13 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         g_chatFocus = false;   // (le champ du tchat le reprend si c'est lui qui est clique)
         int z = ZoneAt(x, y);
         if (g_palOpen && z != UI_NONE && !(z >= UI_PAL_ROW && z < UI_PAL_ROW + kPalRows)) { PalClose(); return 0; }   // (coque.inc : clic a cote de la palette)
-        if (z >= 0) { g_focus = -1; if (g_newUi) SoftPressNote(z); UiClick(z); return 0; }   // (soft.inc : appui de 140 ms)
+        if (z >= 0) {
+            g_focus = -1;
+            if (z != UI_NONE) MenuClick();
+            if (g_newUi) SoftPressNote(z);
+            UiClick(z);
+            return 0;
+        }
         int b = HitButton(x, y), f = HitField(x, y);
         if (b >= 0) { g_pressed = b; SetCapture(h); return 0; }
         if (f >= 0) { g_focus = f; g_time = 0; return 0; }
@@ -7573,8 +7629,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         if (g_state == ST_IDLE) {
             if (g_tab == TAB_LOBBY && LobbyClick(x, y)) return 0;
             if (g_tab == TAB_MODS && MscClick(x, y)) return 0;
-            if (g_tab == TAB_CONTENT && ContentAt(x, y) >= 0) { ContentClick(x, y); return 0; }
-            if (g_tab == TAB_NOTES) { std::wstring u = NoteImgAt(x, y); if (!u.empty()) { ShellOpen(u.c_str()); return 0; } }
+            if (g_tab == TAB_CONTENT && ContentAt(x, y) >= 0) { MenuClick(); ContentClick(x, y); return 0; }
+            if (g_tab == TAB_NOTES) { std::wstring u = NoteImgAt(x, y); if (!u.empty()) { MenuClick(); ShellOpen(u.c_str()); return 0; } }
             if (g_tab == TAB_LOGS && LogsMouseDown(x, y)) return 0;
             if (g_tab == TAB_CAR && CarMouseDown(x, y)) return 0;
             if (g_tab == TAB_SKIN && SkinMouseDown(x, y)) return 0;
@@ -7600,7 +7656,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         g_pressed = -1;
         ReleaseCapture();
         float x = ((short)LOWORD(lp) - g_offX) / g_scale - kM, y = ((short)HIWORD(lp) - g_offY) / g_scale - kM;
-        if (p >= 0 && HitButton(x, y) == p && g_btn[p].enabled) OnButton(p);
+        if (p >= 0 && HitButton(x, y) == p && g_btn[p].enabled) { MenuClick(); OnButton(p); }
         return 0;
     }
     case WM_DROPFILES: if (!CleDrop((HDROP)wp)) ContentDrop((HDROP)wp); return 0;   // (fichier de cle d'acces .txt : places.inc)   // (modsync.inc : pistes .ogg et images deposees, page Contenu envoye)
@@ -7625,7 +7681,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
         } else if (wp == 9) { g_focus = g_sCodeAsk ? 2 : g_steamNet ? 0 : (g_focus + 1) % 3; g_time = 0; }   // (pseudo, adresse, code)
         else if (wp == 13) {
             if (g_sCodeAsk) SteamCodeSubmit();
-            else if (g_focus == 1 || g_focus == 2) { UpdateButtons(); if (g_btn[B_JOIN].enabled) OnButton(B_JOIN); }
+            else if (g_focus == 1 || g_focus == 2) { UpdateButtons(); if (g_btn[B_JOIN].enabled) { MenuClick(); OnButton(B_JOIN); } }
             else if (g_focus == 0) { g_focus = 1; g_time = 0; }
         }
         else if (wp == 27) g_focus = -1;
@@ -7819,7 +7875,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
         if (!_wcsicmp(argv[i], L"/attendre")) g_testReadyMs = (DWORD)_wtoi(argv[i + 1]);
         if (!_wcsicmp(argv[i], L"/offrepiegee")) g_testEvil = _wtoi(argv[i + 1]);
         if (!_wcsicmp(argv[i], L"/hotesteam")) { g_testTrustId = _wcstoui64(argv[i + 1], NULL, 10); g_sHostName = L"Compte Essai"; }
-        if (!_wcsicmp(argv[i], L"/lancer")) g_autoLaunch = !_wcsicmp(argv[i + 1], L"hote") ? MODE_HOST : MODE_SOLO;   // (essai : vrai lancement, fenetre cachee)
+        if (!_wcsicmp(argv[i], L"/lancer")) g_autoLaunch = !_wcsicmp(argv[i + 1], L"hote") ? MODE_HOST : !_wcsicmp(argv[i + 1], L"solocoop") ? MODE_SOLOCOOP : MODE_SOLO;
         if (!_wcsicmp(argv[i], L"/partie")) g_testPartie = argv[i + 1];
         if (!_wcsicmp(argv[i], L"/code")) g_testCode = Narrow(argv[i + 1]);   // (salon prive : code de l'hote ; code envoye par l'invite)
         if (!_wcsicmp(argv[i], L"/public") || !_wcsicmp(argv[i + 1], L"/public")) g_testPublic = true;
@@ -7880,7 +7936,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
     Layout();
     BuildOptions();
 
-    SetGame(FindGame());
+    SetGame(FindGameOf(g_game));
     if (!g_gameDir.empty()) PersoMigrate();
     // /lireimage <image> <journal> : lecture d'une image comme l'import du visage (essais : GDI+, puis WIC)
     if (argc >= 4 && !_wcsicmp(argv[1], L"/lireimage")) {
@@ -9223,7 +9279,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR, int)
         SetTimer(g_wnd, 79, 30000, NULL);
         BugOpen();
     } else {
-    if (g_autoLaunch < 0) ShowWindow(g_wnd, SW_SHOW);   // (essai /lancer : fenetre jamais montree)
+    if (g_autoLaunch < 0) {
+        LoadMenuClick(g_game == GAME_MSC ? g_gameDir : FindGameOf(GAME_MSC));
+        ShowWindow(g_wnd, SW_SHOW);
+    }
     else SetTimer(g_wnd, 78, 1500, NULL);
     SetTimer(g_wnd, 1, 16, NULL);
     if (!g_gameDir.empty() && !g_sConnect && g_autoLaunch < 0) TutoAtStartup();   // visite guidee : complete la 1re fois, puis les nouveautes

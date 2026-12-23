@@ -338,6 +338,7 @@ namespace MWCoop
             foreach (Object o in Game.AllFsms())
             {
                 var f = (PlayMakerFSM)o; if (f == null) continue;
+                if (f.FsmName != "Simulation" && f.FsmName != "Logic" && f.FsmName != "Explosion") continue;
                 if (f.hideFlags != HideFlags.None || ruledFsms.Contains(f) || !f.transform.root.gameObject.activeInHierarchy) continue;
                 int kind = -1;
                 Transform p = f.transform.parent;
@@ -512,6 +513,7 @@ namespace MWCoop
             foreach (Object o in Game.AllFsms())
             {
                 var f = (PlayMakerFSM)o; if (f == null) continue;
+                if (f.FsmName != "Trigger" && f.FsmName != "Use") continue;
                 if (f.hideFlags != HideFlags.None || placeFsms.Contains(f) || !f.transform.root.gameObject.activeInHierarchy) continue;
                 Place p = null;
                 if (f.FsmName == "Trigger" && f.gameObject.name == "WoodTrigger" && Game.LocalVar(f, "Woods"))
@@ -694,14 +696,16 @@ namespace MWCoop
                 foreach (Transform t in b.GetComponentsInChildren<Transform>(true))
                     if (CarFireNames.Contains(t.name) && !flagGos.Contains(t.gameObject)) found.Add(new Flag { Go = t.gameObject, Car = true });
             }
-            if (!stationFound)
-                foreach (GameObject root in Recon.SceneRoots())
+            if (!stationFound && !Game.Msc)
+            {
+                GameObject root = Game.FindStatic("PERAPORTTI");
+                if (root != null)
                 {
-                    if (root.name != "PERAPORTTI") continue;
                     stationFound = true;
                     foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
                         if (t.name == "GasolineFire" && Game.FsmOn(t.gameObject, "Logic") != null && !flagGos.Contains(t.gameObject)) found.Add(new Flag { Go = t.gameObject });
                 }
+            }
             if (found.Count == 0) return;
             foreach (Flag x in found)
             {

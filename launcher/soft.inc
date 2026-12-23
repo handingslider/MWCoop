@@ -48,15 +48,18 @@ static void SoftThemeApply()
     if (g_softMode < 0) g_softMode = SoftModeRead();
     g_softDark = g_softMode == 1 || (g_softMode == 2 && (g_newUi ? SoftWindowsDark() : g_dark));   // (captures : le theme demande)
     g_soft = g_softDark ? kSoftDark : kSoftLight;
-    if (g_game == GAME_MSC) {
-        g_soft.bg = g_softDark ? Color(255, 99, 35, 17) : Color(255, 132, 52, 27);
-        g_soft.bgIn = g_softDark ? Color(255, 71, 21, 9) : Color(255, 99, 35, 17);
+    if (GameMenuStyle()) {
+        bool winter = g_game == GAME_MWC;
+        g_soft.bg = winter ? (g_softDark ? kWinterBlue : Color(255, 24, 97, 124))
+                           : (g_softDark ? Color(255, 99, 35, 17) : Color(255, 132, 52, 27));
+        g_soft.bgIn = winter ? (g_softDark ? Color(255, 11, 54, 74) : kWinterBlue)
+                             : (g_softDark ? Color(255, 71, 21, 9) : Color(255, 99, 35, 17));
         g_soft.ink = Color(255, 255, 255, 255);
-        g_soft.muted = Color(255, 255, 235, 222);
-        g_soft.faint = Color(255, 247, 211, 192);
+        g_soft.muted = winter ? kHiver.grey : Color(255, 255, 235, 222);
+        g_soft.faint = winter ? kHiver.placeholder : Color(255, 247, 211, 192);
         g_soft.line = Color(145, 255, 255, 255);
         g_soft.acc = Color(255, 255, 255, 0);
-        g_soft.accInk = Color(255, 46, 13, 0);
+        g_soft.accInk = winter ? kHiver.onAccent : Color(255, 46, 13, 0);
         g_soft.ok = kSoftDark.ok; g_soft.warn = kSoftDark.warn; g_soft.bad = kSoftDark.bad;
         g_soft.okBg = kSoftDark.okBg; g_soft.warnBg = kSoftDark.warnBg; g_soft.badBg = kSoftDark.badBg;
         g_soft.accSoft = Color(46, g_soft.acc.GetR(), g_soft.acc.GetG(), g_soft.acc.GetB());
@@ -210,7 +213,7 @@ static void SoftDraw9(Graphics &g, Bitmap *b, int cs, RectF dst, Color fill)   /
 // Relief d'un element (r : son rectangle) : ombre sombre en bas a droite (dx, dy, flou), claire en haut a gauche.
 static void SoftRaised(Graphics &g, RectF r, float rad, int off, int blur, float strength = 1.0f)
 {
-    if (g_game == GAME_MSC) return;
+    if (GameMenuStyle()) return;
     ProfScope ps(1);
     // Tranches posees par le Graphics (a l'echelle de la colonne de page), voisin le plus proche : 6 fois moins cher que le bilineaire
     // sur des degrades aussi doux, identique a l'oeil ; le centre uni est un remplissage (SoftDraw9). 21 ombres : 44 ms -> 3,5 ms par
@@ -230,7 +233,7 @@ static void SoftRaised(Graphics &g, RectF r, float rad, int off, int blur, float
 static std::map<std::wstring, Bitmap *> g_softInsets;
 static void SoftInset(Graphics &g, RectF r, float rad, int off = 3, int blur = 7)
 {
-    if (g_game == GAME_MSC && r.Width > r.Height) { SummerBorder(g, r, 1); return; }
+    if (GameMenuStyle() && r.Width > r.Height) { MenuBorder(g, r, 1); return; }
     ProfScope ps(2);
     int w = max(1, (int)(r.Width + 0.5f)), h = max(1, (int)(r.Height + 0.5f));
     wchar_t k[64]; swprintf_s(k, L"%d,%d,%d,%d,%d,%d,%d", w, h, (int)rad, off, blur, (int)g_softDark, g_game == GAME_MSC);
@@ -268,7 +271,7 @@ static void SoftShape(Graphics &g, RectF r, float rad, Color fill) { GraphicsPat
 // ---- composants
 static void SoftCard(Graphics &g, RectF r, float rad)
 {
-    if (g_game == GAME_MSC) { SummerPanel(g, r, g_soft.bg); return; }
+    if (GameMenuStyle()) { MenuPanel(g, r, g_soft.bg); return; }
     SoftRaised(g, r, rad, 7, 16); SoftShape(g, r, rad, g_soft.bg);
 }
 static void SoftCardTitle(Graphics &g, RectF card, const std::wstring &title, const std::wstring &sub = L"")
@@ -285,8 +288,8 @@ static void SoftButton(Graphics &g, RectF r, const std::wstring &s, int id, bool
     RectF rr = r;
     if (press > 0) { float k = 1 - 0.03f * press; rr = RectF(r.X + r.Width * (1 - k) / 2, r.Y + r.Height * (1 - k) / 2, r.Width * k, r.Height * k); }
     Color ink;
-    if (g_game == GAME_MSC) {
-        ink = SummerAction(g, rr, enabled, hot || press > 0, primary);
+    if (GameMenuStyle()) {
+        ink = MenuAction(g, rr, enabled, hot || press > 0, primary);
     } else {
         if (press < 1) SoftRaised(g, rr, rad, 4, 10, a * (1 - press));
         SoftShape(g, rr, rad, primary ? WithA(g_soft.acc, a) : WithA(g_soft.bg, 1.0f));
@@ -300,8 +303,8 @@ static void SoftButton(Graphics &g, RectF r, const std::wstring &s, int id, bool
     float tw = s.empty() ? 0 : MeasureW(mg, s, px, FontStyleBold), iw = icon >= 0 ? (s.empty() ? 0 : 26.0f) : 0.0f;
     float x0 = rr.X + (rr.Width - tw - iw) / 2;
     if (icon >= 0) Icon(g, icon, s.empty() ? rr.X + rr.Width / 2 : x0 + 9, rr.Y + rr.Height / 2, 18, ink, 2.1f);
-    if (g_game == GAME_MSC && !s.empty() && icon < 0)
-        SummerLabel(g, RectF(rr.X + 4, rr.Y, rr.Width - 8, rr.Height), s, px, ink, StringAlignmentCenter);
+    if (GameMenuStyle() && !s.empty() && icon < 0)
+        MenuLabel(g, RectF(rr.X + 4, rr.Y, rr.Width - 8, rr.Height), s, px, ink, StringAlignmentCenter);
     else if (!s.empty()) Text(g, s, RectF(x0 + iw, rr.Y, tw + 2, rr.Height), px, FontStyleBold, ink, StringAlignmentNear);
     if (enabled) HotZone(r, id);
 }
@@ -314,10 +317,10 @@ static void SoftToggleDraw(Graphics &g, RectF r, bool on, bool hot, long long ke
     if (t < 0.5f) { GraphicsState st = g.Save(); GraphicsPath p; RoundRect(p, r, r.Height / 2); g.SetClip(&p, CombineModeIntersect); SoftInset(g, r, r.Height / 2, 3, 6); g.Restore(st); }
     if (hot) { Pen hp(WithA(g_soft.acc, 0.9f), 1.5f); GraphicsPath p; RoundRect(p, r, r.Height / 2); g.DrawPath(&hp, &p); }
     float d = r.Height - 8, x = r.X + 4 + (r.Width - 8 - d) * t, y = r.Y + 4;
-    if (g_game == GAME_MSC) {
+    if (GameMenuStyle()) {
         RectF knob(x, y, d, d);
         SolidBrush face(WithA(on ? g_soft.accInk : g_soft.ink, enabled ? 1.0f : 0.5f));
-        g.FillRectangle(&face, knob); SummerBorder(g, knob, 1);
+        g.FillRectangle(&face, knob); MenuBorder(g, knob, 1);
         return;
     }
     SoftRaised(g, RectF(x, y, d, d), d / 2, 2, 5, 0.9f);

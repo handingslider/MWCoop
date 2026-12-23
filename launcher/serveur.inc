@@ -140,6 +140,16 @@ static void ModTraceCheck()
 static void AfterGameModCheck()
 {
     ModTraceCheck();
+    // Sur certains PC, la surcouche fait charger la version.dll de Windows avant celle du mod.
+    // Garder la copie et ses profils, puis reprendre le lancement par le bureau pour ce jeu.
+    if (g_modMissing && g_steamChild &&
+        WritePrivateProfileStringW(L"Lanceur", DesktopLaunchKey(), L"1", g_iniLauncher.c_str())) {
+        g_modMissing = false;
+        LaunchLog("MWCoop absent au lancement direct Steam : retour au bureau de Windows (%ls=1)", DesktopLaunchKey());
+        SetStatus(K_WARN, T(L"MWCoop ne s'est pas charg\u00E9 avec Steam. Relance la partie en mode de compatibilit\u00E9 sans surcouche.",
+                            L"MWCoop did not load with Steam. Restart the game to use compatibility mode without the overlay."));
+        return;
+    }
     // MWCoop pas charge dans cette partie. Partie lancee de la copie : la suivante part du dossier du jeu, retenu pour ce PC
     // ([Lanceur] SansCopie). Sinon : proposer le lancement par Steam (une fois par partie).
     const Opt *vs = OptByKey("LancerSteam");
@@ -185,6 +195,7 @@ static bool SrvClick(float x, float y)
 {
     int h = SrvAt(x, y);
     if (h < 0) return false;
+    MenuClick();
     const SrvPlayer &p = g_srv[(h - 1000) / 2];
     if ((h - 1000) % 2 == 0) { SrvCommand("venir", p.id); SetStatus(K_OK, T(L"%s arrive près de toi", L"%s is coming to you"), p.name.c_str()); }
     else if (g_kickArmed == p.id && GetTickCount() - g_kickArmedT < 4000) { SrvCommand("kick", p.id); g_kickArmed = -1; SetStatus(K_WARN, T(L"%s exclu de la partie", L"%s kicked from the game"), p.name.c_str()); }

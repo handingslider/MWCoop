@@ -40,18 +40,17 @@ namespace MWCoop
             scanAt = Game.LevelName == "GAME" ? Time.realtimeSinceStartup + 12f : -1;
         }
 
-        static void Scan(bool newCars)
+        static void Scan()
         {
             var known = new Dictionary<Light, L>();
             foreach (L l in all) if (l.Li != null) known[l.Li] = l;
-            // (racines gardees par Game ; nouveau releve seulement quand une voiture apparait -- 30-40 ms chaque minute sinon)
-            HashSet<Transform> roots = Game.RootSet(newCars);
             all.Clear();
             int beams = 0, tails = 0, streets = 0;
             foreach (Object o in Resources.FindObjectsOfTypeAll(typeof(Light)))
             {
                 var li = (Light)o;
-                if (li == null || li.hideFlags != HideFlags.None || !roots.Contains(li.transform.root)) continue;
+                // Meme filtre que Recon.SceneRoots, sans recenser toute la scene a chaque voiture.
+                if (li == null || li.hideFlags != HideFlags.None || li.transform.root.gameObject.hideFlags != HideFlags.None) continue;
                 L l;
                 if (known.TryGetValue(li, out l)) { all.Add(l); continue; }
                 if (li.type == LightType.Directional) { if (li.name == "SUN") sun = li; continue; }
@@ -74,7 +73,7 @@ namespace MWCoop
 
         static Transform CarOf(Transform t)
         {
-            for (Transform p = t; p != null; p = p.parent) if (p.GetComponent("CarDynamics") != null) return p;
+            for (Transform p = t; p != null; p = p.parent) if (p.GetComponent<CarDynamics>() != null) return p;
             return null;
         }
 
@@ -86,7 +85,7 @@ namespace MWCoop
             if (testForce) ForceBeams();
             float now = Time.realtimeSinceStartup;
             // (releve : 12 s apres le chargement, puis chaque minute ou des qu'une voiture apparait -- FindObjectsOfTypeAll coute)
-            if (now >= scanAt && (now >= nextScan || scanGen != VehicleSync.Generation)) { nextScan = now + 60f; bool newCars = scanGen != VehicleSync.Generation; scanGen = VehicleSync.Generation; Scan(newCars); }
+            if (now >= scanAt && (now >= nextScan || scanGen != VehicleSync.Generation)) { nextScan = now + 60f; scanGen = VehicleSync.Generation; Scan(); }
             if (all.Count == 0) return;
             Camera cam = Game.MainCam;
             if (cam == null) return;
@@ -94,19 +93,20 @@ namespace MWCoop
             int nBeam = Gfx.Get("OmbresPhares", 0), nStreet = Gfx.Get("OmbresLampadaires", 0), halos = Gfx.Get("Halos", 0);
             if (RayTracing.LampsActive) nBeam = nStreet = 0;   // (ombres des lampes par rayons : pas celles d'Unity)
             bool longBeams = Gfx.Get("PorteePhares", 0) == 1;
-            Shadows(K_BEAM, nBeam, 120f, cp);
-            Shadows(K_STREET, nStreet, 80f, cp);
+            if (nBeam > 0 || lastShadowsBeam > 0) Shadows(K_BEAM, nBeam, 120f, cp);
+            if (nStreet > 0 || lastShadowsStreet > 0) Shadows(K_STREET, nStreet, 80f, cp);
             if (nBeam != lastShadowsBeam || nStreet != lastShadowsStreet)
             {
                 lastShadowsBeam = nBeam; lastShadowsStreet = nStreet;
                 Log.Info("lumieres : ombres des " + nBeam + " phares et " + nStreet + " lampadaires les plus proches, halos " + halos + ", phares " + (longBeams ? "longs" : "normaux"));
             }
-            foreach (L l in all) if (l.Kind == K_BEAM) Boost(l, longBeams);
+            foreach (L l in all) if (l.Kind == K_BEAM && (longBeams || l.Boosted)) Boost(l, longBeams);
             Halos(cam, halos);
         }
 
         // Les n lumieres allumees les plus proches (de ce genre, a moins de 'max' m) : ombres douces ; les autres : comme le jeu.
         static readonly List<KeyValuePair<float, L>> near = new List<KeyValuePair<float, L>>();
+        static readonly HashSet<L> chosen = new HashSet<L>();
         static void Shadows(int kind, int n, float max, Vector3 cp)
         {
             near.Clear();
@@ -118,7 +118,7 @@ namespace MWCoop
                         if (d < max * max) near.Add(new KeyValuePair<float, L>(d, l));
                     }
             near.Sort((a, b) => a.Key.CompareTo(b.Key));
-            var chosen = new HashSet<L>();
+            chosen.Clear();
             for (int i = 0; i < near.Count && i < n; i++) chosen.Add(near[i].Value);
             foreach (L l in all)
             {
@@ -129,6 +129,7 @@ namespace MWCoop
                 l.Li.shadows = want ? LightShadows.Soft : l.Orig;
                 if (want) { l.Li.shadowStrength = 0.85f; l.Li.shadowBias = 0.05f; }
             }
+            chosen.Clear();
         }
 
         // Ray tracing : les n lampes allumees (phares, lampadaires) les plus proches de la camera, a moins de 120 / 80 m.

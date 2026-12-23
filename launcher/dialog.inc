@@ -115,9 +115,13 @@ static LRESULT CALLBACK SbProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     }
     case WM_MOUSELEAVE: if (s->hot >= 0) { s->hot = -1; SbRender(*s); } return 0;
     case WM_SETCURSOR: SetCursor(LoadCursor(NULL, s->hot >= 0 ? IDC_HAND : IDC_ARROW)); return TRUE;
-    case WM_LBUTTONUP: { int b = SbButtonAt(*s, GET_X_LPARAM(lp), GET_Y_LPARAM(lp)); if (b >= 0) s->result = s->buttons[b].id; return 0; }
+    case WM_LBUTTONUP: {
+        int b = SbButtonAt(*s, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        if (b >= 0) { MenuClick(); s->result = s->buttons[b].id; }
+        return 0;
+    }
     case WM_KEYDOWN:
-        if (wp == VK_RETURN || wp == VK_SPACE) s->result = s->buttons[s->focus].id;
+        if (wp == VK_RETURN || wp == VK_SPACE) { MenuClick(); s->result = s->buttons[s->focus].id; }
         else if (wp == VK_ESCAPE) s->result = SbEscape(*s);
         else if (wp == VK_LEFT || (wp == VK_TAB && (GetKeyState(VK_SHIFT) & 0x8000))) { s->focus = (s->focus + (int)s->buttons.size() - 1) % (int)s->buttons.size(); SbRender(*s); }
         else if (wp == VK_RIGHT || wp == VK_TAB) { s->focus = (s->focus + 1) % (int)s->buttons.size(); SbRender(*s); }

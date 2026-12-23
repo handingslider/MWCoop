@@ -133,7 +133,6 @@ struct SLobbyInvite { SteamId user, lobby; uint64_t game; };                    
 struct SGameInfo { uint64_t game; uint32_t ip; uint16_t port, query; SteamId lobby; };   // FriendGameInfo_t
 #pragma pack(pop)
 
-static int g_steamUp;                 // 1 : Steam pret dans le lanceur
 static std::wstring g_steamWhy;       // sinon, pourquoi (statut)
 static SteamId g_steamMe;
 static SteamId g_sLobby;              // salon Steam ou l'on est
