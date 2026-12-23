@@ -142,8 +142,9 @@ try {
         foreach ($t in 'LISEZMOI.txt', 'README.txt') { Copy-Item "$PSScriptRoot\files\$t" $stage }
         $pkg = "$PSScriptRoot\out\MWCoop-lanceur-$Version.lanceur$nightlyExt"
         Zip $stage $pkg
-        $assets += $pkg
-        $hashFiles += @($pkg, "$stage\MWCoop.exe")
+        $exe = "$root\build\MWCoop.exe"
+        $assets += @($pkg, $exe)
+        $hashFiles += @($pkg, $exe, "$stage\MWCoop.exe")
     }
     if ($Jeu -in 'tout', 'outils') {
         # Editeur de carte (editor\, demande de JD du 20/10) : EditeurCarte-<version>.editeur (un zip sous un autre nom). Le
