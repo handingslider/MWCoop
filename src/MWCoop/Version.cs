@@ -3,7 +3,7 @@
     public static class Version
     {
         // dist/make-release.ps1 met à jour uniquement le jeu publié.
-        const string Summer = "1.15.131";
+        const string Summer = "1.15.132";
         const string Winter = "1.15.97";
 #if MSC_BUILD
         public const string Text = Summer;
