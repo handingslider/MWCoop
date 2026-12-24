@@ -211,7 +211,9 @@ namespace MWCoop
             if (at < 0 || Time.realtimeSinceStartup < at) return;
             at = -1;
             int n = 0;
-            foreach (PlayMakerFSM f in Object.FindObjectsOfType<PlayMakerFSM>())
+            // Les copies creees ci-dessous ne sont pas des manivelles FrontL.
+            var active = Object.FindObjectsOfType<PlayMakerFSM>();
+            foreach (PlayMakerFSM f in active)
             {
                 if (f == null || f.FsmName != "Knob" || f.gameObject.name != "opener" || f.transform.parent == null || f.transform.parent.name != "FrontL") continue;
                 Transform doorL = f.transform.parent.parent;                     // DoorFront(leftx)
@@ -231,7 +233,7 @@ namespace MWCoop
             // reglees a la main dans l'outil des places (VitreFiles), elles seules.
             int nr = 0;
             bool allRear = Config.GetInt("Coop", "VitresArriere", 0) != 0;
-            foreach (PlayMakerFSM f in Object.FindObjectsOfType<PlayMakerFSM>())
+            foreach (PlayMakerFSM f in active)
             {
                 if (f == null || f.FsmName != "Knob" || f.gameObject.name != "opener" || f.transform.parent == null || f.transform.parent.name != "FrontL") continue;
                 Transform doors = f.transform.parent.parent != null ? f.transform.parent.parent.parent : null;

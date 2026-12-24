@@ -72,7 +72,7 @@ namespace MWCoop
                 if (job == null) plantCache.Clear();
                 return;
             }
-            if (loadAt < 0 || Time.realtimeSinceStartup < loadAt || !Ajouts.Ready) return;   // (le village suit les choix de l'hote)
+            if (loadAt < 0 || Time.realtimeSinceStartup < loadAt || !Ajouts.Ready || Clearing.Busy) return;   // (foret source et sol definitifs)
             loadAt = -1;
             job = LoadAll();
         }
@@ -711,7 +711,7 @@ namespace MWCoop
         // Plantes d'une foret du jeu (un maillage de quads croises, deux ou trois par arbre) : composantes reliees par leurs
         // sommets, regroupees quand leurs centres sont a moins de 35 cm -- meme calcul, meme ordre que l'editeur
         // (edition.js plantClusters) ; la plante la plus proche de « key » (repere du maillage), posee par son pied.
-        class Cluster { public Vector3 C; public List<int> Tris = new List<int>(); }
+        class Cluster { public Vector3 C; public int Order; public List<int> Tris; }
         // Unity recopie les tableaux du massif entier a chaque lecture. Pour les 1 358 plantes
         // du village MSC, trois lectures suffisent. Liberes des la fin du chargement.
         class Forest
@@ -722,6 +722,7 @@ namespace MWCoop
             public Color[] Colors;
             public List<int> Triangles, Submeshes;
             public List<Cluster> Clusters;
+            public readonly Dictionary<long, List<Cluster>> Cells = new Dictionary<long, List<Cluster>>();
         }
         static readonly Dictionary<Mesh, Forest> plantCache = new Dictionary<Mesh, Forest>();
         static long CellKey(int x, int y, int z) { return ((long)(x & 0x1FFFFF) << 42) | ((long)(y & 0x1FFFFF) << 21) | (long)(z & 0x1FFFFF); }
@@ -759,7 +760,7 @@ namespace MWCoop
                 for (int c = 0; c < 3; c++) { Vector3 p = v[tri[k * 3 + c]]; mn[ci] = Vector3.Min(mn[ci], p); mx[ci] = Vector3.Max(mx[ci], p); }
             }
             var clusters = forest.Clusters;
-            var cells = new Dictionary<long, List<Cluster>>();
+            var cells = forest.Cells;
             for (int ci = 0; ci < mn.Count; ci++)
             {
                 // (centres dans le repere de l'editeur : z inverse, comme ses calculs)
@@ -774,23 +775,46 @@ namespace MWCoop
                 }
                 if (hit == null)
                 {
-                    hit = new Cluster { C = ce }; clusters.Add(hit);
+                    hit = new Cluster { C = ce, Order = clusters.Count, Tris = ctris[ci] }; clusters.Add(hit);
                     long ck = CellKey(kx, ky, kz); List<Cluster> l;
                     if (!cells.TryGetValue(ck, out l)) cells[ck] = l = new List<Cluster>();
                     l.Add(hit);
                 }
-                hit.Tris.AddRange(ctris[ci]);
+                else hit.Tris.AddRange(ctris[ci]);
             }
+        }
+
+        // La cle est normalement le centre arrondi par l'editeur. Au-dela des 27 cellules
+        // voisines, aucune plante ne peut etre a moins de 50 cm. En cas de changement de
+        // foret, garder la recherche complete et le meme departage des distances egales.
+        static Cluster NearestPlant(Forest forest, Vector3 want)
+        {
+            int x = Mathf.FloorToInt(want.x * 2f), y = Mathf.FloorToInt(want.y * 2f), z = Mathf.FloorToInt(want.z * 2f);
+            Cluster best = null;
+            float bd = 0.25f;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        List<Cluster> cell;
+                        if (!forest.Cells.TryGetValue(CellKey(x + dx, y + dy, z + dz), out cell)) continue;
+                        foreach (Cluster cl in cell)
+                        {
+                            float d = (cl.C - want).sqrMagnitude;
+                            if (d < bd || (d == bd && best != null && cl.Order < best.Order)) { best = cl; bd = d; }
+                        }
+                    }
+            if (best != null) return best;
+            bd = float.MaxValue;
+            foreach (Cluster cl in forest.Clusters) { float d = (cl.C - want).sqrMagnitude; if (d < bd) { bd = d; best = cl; } }
+            return best;
         }
 
         static Mesh ExtractPlant(Mesh src, Transform t, Vector3 key, Forest forest)
         {
             Vector3[] v = forest.Vertices;
             var tri = forest.Triangles; var subOf = forest.Submeshes;
-            var clusters = forest.Clusters;
-            Vector3 want = new Vector3(key.x, key.y, -key.z);
-            Cluster best = null; float bd = float.MaxValue;
-            foreach (Cluster cl in clusters) { float d = (cl.C - want).sqrMagnitude; if (d < bd) { bd = d; best = cl; } }
+            Cluster best = NearestPlant(forest, new Vector3(key.x, key.y, -key.z));
             if (best == null) return null;
             // pied : l'axe du maillage qui monte dans le monde (ligne y de la matrice), au plus bas ; centre de la boite ailleurs
             Vector4 row = t.localToWorldMatrix.GetRow(1);

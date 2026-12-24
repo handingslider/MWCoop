@@ -312,9 +312,10 @@ namespace MWCoop
         }
 
         // ---------------------------------------------------------------- construction
-        static void Build()
+        static IEnumerator<bool> Build()
         {
             Materials();
+            yield return true;
             ReadPlace();
             // hauteur : le plancher 0,4 m au-dessus du point le plus haut du sol sous l'emprise
             Quaternion rot = Quaternion.Euler(0, Yaw, 0);
@@ -422,14 +423,18 @@ namespace MWCoop
 
             // tapis, ryijy, affiches (materiaux du jeu sur des plans), puis meubles et etageres garnies
             FlatDeco();
+            yield return true;
             Furnish();
+            yield return true;
             Offers();
+            yield return true;
             Flush();
             Lights();
             // (drapeau corse en tissu physique retire, 0.83.1 : des joueurs avaient le jeu fige depuis la boutique ; JD : « on fera
             // autrement ». KauppaLippu.cs garde le code, plus appele.)
             Door(door0);
             Shelter();
+            yield return true;
             Vendor();
             if (StandaloneCar.Quest && Vaz.Enabled && VazCar.Golf83.HasFiles) try { Asiakas(); } catch (System.Exception e) { L("client : " + e); }   // (quete s21)
             L("construite en " + root.transform.position.ToString("F1"));

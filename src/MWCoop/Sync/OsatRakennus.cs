@@ -104,12 +104,13 @@ namespace MWCoop
             OwnMat("os_nouto", "osat-nouto.png", true);
         }
 
-        static void BuildOsat()
+        static IEnumerator<bool> BuildOsat()
         {
             Vector3 place; float yaw; string fl;
             OsatFrame(out place, out yaw, out fl);
             Quaternion rot = Quaternion.Euler(0, yaw, 0);
             OsatMaterials();
+            yield return true;
             float gMax = float.MinValue, gMin = float.MaxValue;
             for (float x = -OL; x <= OL + 0.01f; x += 1.3f)
                 for (float z = -OD; z <= OD + 0.01f; z += 1.2f)
@@ -135,11 +136,14 @@ namespace MWCoop
             {
                 OsatParking();
                 Flush();
+                root = keepRoot; yield return true; root = osat;
                 OsatShell(down);
                 OsatRoof();
                 OsatFront();
+                root = keepRoot; yield return true; root = osat;
                 OsatInterior();
                 Flush();
+                root = keepRoot; yield return true; root = osat;
                 OsatDoors();
                 OsatLights();
                 OsatShelter();

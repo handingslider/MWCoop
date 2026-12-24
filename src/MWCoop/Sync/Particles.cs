@@ -32,6 +32,9 @@ namespace MWCoop
         }
         static readonly Dictionary<string, Em> byKey = new Dictionary<string, Em>();
         static readonly HashSet<PlayMakerFSM> examined = new HashSet<PlayMakerFSM>();
+        static Object[] scanFsms;
+        static int scanIndex;
+        static readonly System.Diagnostics.Stopwatch scanTime = new System.Diagnostics.Stopwatch();
         static float nextScan, nextSend, nextFull, nextApply;
         static readonly KeyTable table = new KeyTable("@emitk");   // (cles courtes, Nightly 5)
         public static void OnDefs(int who, NetReader r) { if (Session.IsHost || who != 0) { r.U8(); return; } table.OnDefs(r); }
@@ -39,7 +42,7 @@ namespace MWCoop
         public static void ScheduleSnapshot() { table.ResendAll(); nextFull = 0f; }
         static int sentLogs, gotLogs, actLogs;
 
-        public static void OnLevelLoaded() { byKey.Clear(); examined.Clear(); table.Clear(); nextScan = 0f; nextFull = 0f; actLogs = 0; }
+        public static void OnLevelLoaded() { byKey.Clear(); examined.Clear(); table.Clear(); scanFsms = null; nextScan = 0f; nextFull = 0f; actLogs = 0; }
 
         static bool Eligible(ParticleEmitter pe)
         {
@@ -124,7 +127,7 @@ namespace MWCoop
                 if (!byKey.TryGetValue(k, out e)) { e = new Em { Key = k }; byKey[k] = e; e.Last = pe.emit; }
                 e.E = pe; e.Copy = IsCopy(pe.transform);
             }
-            if (Session.IsHost) ScanActivated();
+            if (Session.IsHost && scanFsms == null) { scanFsms = Game.AllFsms(); scanIndex = 0; }
         }
 
         // Seulement les lumieres d'un vehicule copie (feux stop, phares, clignotants) : sous un corps rigide (la voiture), sans
@@ -144,16 +147,17 @@ namespace MWCoop
 
         // Hote : cibles des ActivateGameObject des automates des copies. Seulement les automates qui tournent (actions
         // chargees ; ceux d'une voiture eteinte au loin : quand elle s'allume) et d'un vehicule (sous un corps rigide) ; chacun
-        // une seule fois, 4 ms au plus par releve (premiere version : 800 automates relus toutes les 5 s, exceptions
+        // une seule fois, par tranches de 1 ms (premiere version : 800 automates relus toutes les 5 s, exceptions
         // comprises, 4,8 s de jeu fige chez l'hote -- essai du 14/10).
         static void ScanActivated()
         {
             int added = 0, seen = 0;
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            foreach (Object o in Game.AllFsms())
+            scanTime.Reset(); scanTime.Start();
+            while (scanIndex < scanFsms.Length)
             {
-                var f = o as PlayMakerFSM;
-                if (f == null || !f.enabled || f.hideFlags != HideFlags.None || examined.Contains(f) || !f.gameObject.activeInHierarchy) continue;
+                if ((scanIndex & 31) == 0 && scanTime.ElapsedMilliseconds >= 1) break;
+                var f = scanFsms[scanIndex++] as PlayMakerFSM;
+                if (f == null || examined.Contains(f) || !f.enabled || f.hideFlags != HideFlags.None || !f.gameObject.activeInHierarchy) continue;
                 if (!IsCopyRoot(f.transform.root.name)) { examined.Add(f); continue; }
                 examined.Add(f);
                 bool inVehicle = false;
@@ -181,9 +185,10 @@ namespace MWCoop
                             if (actLogs++ < 10) Log.Info("particules : " + Recon.Path(go.transform) + " allume par " + f.FsmName + " / " + st.Name + " (suivi)");
                         }
                     }
-                if (sw.ElapsedMilliseconds > 4) break;   // (la suite au prochain releve)
+                if (scanTime.ElapsedMilliseconds >= 1) break;
             }
-            if (added > 0) Log.Info("particules : " + added + " lumiere(s) de vehicule suivie(s), " + seen + " automates lus en " + sw.ElapsedMilliseconds + " ms");
+            if (scanIndex == scanFsms.Length) scanFsms = null;
+            if (added > 0) Log.Info("particules : " + added + " lumiere(s) de vehicule suivie(s), " + seen + " automates lus en " + scanTime.ElapsedMilliseconds + " ms");
         }
 
         public static void Update()
@@ -191,6 +196,7 @@ namespace MWCoop
             if (!Session.Active || !PlayerSync.InGame) return;
             float now = Time.realtimeSinceStartup;
             if (now >= nextScan) { nextScan = now + 5f; Scan(); }
+            if (Session.IsHost && scanFsms != null) ScanActivated();
             if (Session.IsHost)
             {
                 if (Session.RemoteCount == 0 || now < nextSend) return;

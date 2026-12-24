@@ -50,6 +50,7 @@ namespace MWCoop
         static List<OsatUsed> osatStock;
         static int osatStockDay = -1;
         static bool osatLoaded, osatAsked, osatDirty;
+        static IEnumerator<bool> displaySteps;
 
         // une offre en rayon (objet de mod, piece d'occasion, casque, ou objet de l'Osuuskauppa : Esine = son genre, KKartturi)
         class OsatOffer { public int Wing; public string Name; public int Price; public OsatModItem Mod; public OsatUsed Used; public int UsedIndex; public GameObject Display, Tag; public BoxCollider Col; public OsatSlot Slot; public string Kypara, Esine; }
@@ -71,6 +72,9 @@ namespace MWCoop
 
         static void ResetOsatMyynti()
         {
+            if (priceMaterial != null) UnityEngine.Object.Destroy(priceMaterial);
+            priceMaterial = null;
+            displaySteps = null;
             osatStock = null; osatStockDay = -1; osatLoaded = false; osatAsked = false; osatDirty = true;
             osatOffers.Clear(); osatSlots.Clear(); osatLooked = null; osatInside = false; osatVendor = null; osatWear.Clear(); osatTestDone = false;
             osatBasket.Clear(); osatRegCol = null; osatRegText = null; osatRegLooked = false;
@@ -148,7 +152,22 @@ namespace MWCoop
                 osatNextAsk = now + 10f;
                 Session.SendToHost(new NetWriter(Msg.Job).U8(Session.LocalId).Str("@osat").U8(4), true);
             }
-            if (osatDirty) { osatDirty = false; OsatDisplays(); }
+            if (osatDirty) { osatDirty = false; displaySteps = OsatDisplays(); }
+            if (displaySteps != null)
+            {
+                // Loin du magasin les pieces peuvent etre posees progressivement. Finir
+                // avant la visee si le joueur arrive, meme par teleportation.
+                Camera eye = Game.MainCam;
+                bool immediate = osatBasket.Count > 0 || MapExport.Active ||
+                    (eye != null && (eye.transform.position - osat.transform.position).sqrMagnitude < 40f * 40f);
+                var budget = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    do { if (!displaySteps.MoveNext()) { displaySteps = null; break; } }
+                    while (immediate || budget.ElapsedMilliseconds < 3);
+                }
+                catch { displaySteps = null; throw; }
+            }
             else OsatKyparat(false);   // (presentoir des casques : joueurs, images, jours)
             TickOsatWear(now);
             // visee et achat
@@ -197,20 +216,25 @@ namespace MWCoop
         }
 
         // ---------------------------------------------------------------- vitrines : une offre par case
-        static void OsatDisplays()
+        static IEnumerator<bool> OsatDisplays()
         {
             foreach (OsatOffer o in osatOffers) { if (o.Display != null) UnityEngine.Object.Destroy(o.Display); if (o.Tag != null) UnityEngine.Object.Destroy(o.Tag); if (o.Col != null) UnityEngine.Object.Destroy(o.Col.gameObject); }
             osatOffers.Clear(); osatLooked = null;
             foreach (OsatSlot s in osatSlots) s.Item = null;
             try { OsatRallyGear(); } catch (Exception e) { L("magasin de pieces : KARTTURI " + e); }   // (avant les objets des mods : sa case est fixe)
+            yield return true;
             foreach (OsatModItem it in osatModItems)
+            {
                 OsatPlace(new OsatOffer { Wing = 0, Name = it.Name, Price = Mathf.RoundToInt(it.Price), Mod = it }, it.Model);
+                yield return true;
+            }
             if (osatStock != null)
                 for (int i = 0; i < osatStock.Count; i++)
                 {
                     OsatUsed u = osatStock[i];
                     if (u.Sold) continue;
                     OsatPlace(new OsatOffer { Wing = 1, Name = u.Name, Price = u.Price, Used = u, UsedIndex = i }, Template(u.Vin));
+                    yield return true;
                 }
             L("magasin de pieces : " + osatOffers.Count + " article(s) en rayon (" + osatModItems.Count + " de mods, " + (osatStock != null ? osatStock.FindAll(x => !x.Sold).Count : 0) + " d'occasion)");
             try { OsatKyparat(true); } catch (Exception e) { L("magasin de pieces : casques " + e); }
@@ -339,6 +363,7 @@ namespace MWCoop
         }
 
         // etiquette de prix sur le bord de la case (nom et prix), lisible depuis l'allee
+        static Material priceMaterial;
         static GameObject OsatTag(string name, int price, OsatSlot slot)
         {
             if (arial == null) arial = Resources.GetBuiltinResource<Font>("Arial.ttf");
@@ -353,10 +378,15 @@ namespace MWCoop
             tm.font = arial; tm.fontSize = 64; tm.characterSize = (slot.Big ? 0.05f : 0.04f) / 6f; tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center;
             tm.fontStyle = FontStyle.Bold; tm.color = Color.white; tm.text = n.ToUpperInvariant() + "  " + price + " MK";
             // (sans eclairage : lisible dans l'ombre des tablettes ; pas GUI/Text Shader, qui se dessine a travers les murs)
-            Shader sh = Shader.Find("Unlit/Transparent") ?? Shader.Find("Legacy Shaders/Transparent/Diffuse") ?? Shader.Find("Transparent/Diffuse") ?? arial.material.shader;
-            var m = new Material(sh) { name = "osat_hinta", color = new Color(1f, 0.92f, 0.3f), mainTexture = arial.material.mainTexture };
-            g.GetComponent<MeshRenderer>().sharedMaterial = m;
-            kinoTexts.Add(m);
+            // Toutes les etiquettes partagent le meme atlas et la meme couleur, y compris
+            // apres chaque vente ou mise a jour des casques.
+            if (priceMaterial == null)
+            {
+                Shader sh = Shader.Find("Unlit/Transparent") ?? Shader.Find("Legacy Shaders/Transparent/Diffuse") ?? Shader.Find("Transparent/Diffuse") ?? arial.material.shader;
+                priceMaterial = new Material(sh) { name = "osat_hinta", color = new Color(1f, 0.92f, 0.3f), mainTexture = arial.material.mainTexture };
+                kinoTexts.Add(priceMaterial);
+            }
+            g.GetComponent<MeshRenderer>().sharedMaterial = priceMaterial;
             return g;
         }
 

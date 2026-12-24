@@ -51,7 +51,7 @@ namespace MWCoop
             {
                 Transform btn = shop.transform.Find("LOD/Store/Parts/" + it[3]);
                 PlayMakerFSM buy = btn != null ? Game.FsmOn(btn.gameObject, "Buy") : null;
-                PlayMakerFSM db = Game.FindFsm("Database/DatabaseMotor/" + it[1], "Data");
+                PlayMakerFSM db = MotorData(it[1]);
                 if (buy == null || db == null) continue;
                 FsmBool inst = db.FsmVariables.FindFsmBool("Installed");
                 if (inst != null && inst.Value) continue;
@@ -62,10 +62,20 @@ namespace MWCoop
             }
             return l;
         }
+        // Le stock demande toutes les pieces a la suite. Eviter un GameObject.Find
+        // sur la scene entiere pour chaque article, y compris a chaque vente.
+        static PlayMakerFSM MotorData(string name)
+        {
+            string path = "Database/DatabaseMotor/" + name;
+            GameObject part = Game.FindStatic(path);
+            PlayMakerFSM data = part != null && part.activeInHierarchy ? Game.FsmOn(part, "Data") : null;
+            return data != null ? data : Game.FindFsm(path, "Data");
+        }
+
         public static GameObject PartModel(string q)
         {
             string[] it = System.Array.Find(Items, x => x[0] == q);
-            PlayMakerFSM db = it != null ? Game.FindFsm("Database/DatabaseMotor/" + it[1], "Data") : null;
+            PlayMakerFSM db = it != null ? MotorData(it[1]) : null;
             FsmGameObject tp = db != null ? db.FsmVariables.FindFsmGameObject("ThisPart") : null;
             return tp != null ? tp.Value : null;
         }

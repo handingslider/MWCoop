@@ -43,7 +43,7 @@ namespace MWCoop
             }
         }
         static readonly Dictionary<int, Speaker> speakers = new Dictionary<int, Speaker>();
-        static bool recording, failed;
+        static bool recording, draining, failed;
         static readonly byte[] capture = new byte[8192], pcm = new byte[Rate * 2], ownPcm = new byte[Rate * 2];
         static float lastSent, nextLog, loudUntil;
         static bool muted; static int levelLogs;
@@ -62,6 +62,7 @@ namespace MWCoop
 
         static void Stop()
         {
+            draining = false;
             if (!recording) return;
             recording = false;
             try { SteamUser.StopVoiceRecording(); } catch { }
@@ -80,11 +81,11 @@ namespace MWCoop
             if (Config.GetInt("Test", "VocalEssai", 0) != 0 && Time.timeSinceLevelLoad > 30f && Time.timeSinceLevelLoad < 40f) want = true;
             try
             {
-                if (want && !recording) { SteamUser.StartVoiceRecording(); recording = true; Log.Info("vocal : micro ouvert"); }
-                else if (!want && recording) { SteamUser.StopVoiceRecording(); recording = false; }
+                if (want && !recording) { SteamUser.StartVoiceRecording(); recording = true; draining = false; Log.Info("vocal : micro ouvert"); }
+                else if (!want && recording) { SteamUser.StopVoiceRecording(); recording = false; draining = true; }
                 // (apres l'arret, Steam rend encore la fin de la phrase : lue jusqu'a ce qu'il n'y ait plus rien)
-                uint compressed, raw;
-                EVoiceResult av = SteamUser.GetAvailableVoice(out compressed, out raw, 0);
+                uint compressed = 0, raw;
+                EVoiceResult av = recording || draining ? SteamUser.GetAvailableVoice(out compressed, out raw, 0) : EVoiceResult.k_EVoiceResultNotRecording;
                 if (recording && Time.realtimeSinceStartup >= nextAvLog) { nextAvLog = Time.realtimeSinceStartup + 2f; if (avLogs++ < 6) Log.Info("vocal : Steam " + av + ", " + compressed + " octets prets"); }
                 if (av == EVoiceResult.k_EVoiceResultOK && compressed > 0)
                 {
@@ -122,7 +123,7 @@ namespace MWCoop
                         }
                     }
                 }
-                else if (av == EVoiceResult.k_EVoiceResultNotInitialized || av == EVoiceResult.k_EVoiceResultNotRecording) { }
+                else if (av == EVoiceResult.k_EVoiceResultNotInitialized || av == EVoiceResult.k_EVoiceResultNotRecording) draining = false;
             }
             catch (System.Exception e) { failed = true; recording = false; Log.Warn("vocal : voix de Steam indisponible (" + e.GetType().Name + " : " + e.Message + ")"); }
             // sources a la tete des avatars

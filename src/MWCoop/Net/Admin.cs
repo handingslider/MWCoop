@@ -59,6 +59,8 @@ namespace MWCoop.Net
         // ---- etat pour le lanceur
         static float next;
         static string dir;
+        static volatile bool writing;
+        static volatile string writeError;
 
         public static void Update()
         {
@@ -68,7 +70,13 @@ namespace MWCoop.Net
             {
                 if (dir == null) dir = Environment.GetEnvironmentVariable("MWCOOP_DATA") ?? Path.Combine(Environment.GetEnvironmentVariable("MWCOOP_DIR") ?? "MWCoop", "");
                 Commands();
-                WriteState();
+                if (writeError != null)
+                {
+                    Log.Warn("etat pour le lanceur : " + writeError);
+                    writeError = null;
+                    next += 10f;
+                }
+                else if (!writing) WriteState();
             }
             catch (Exception e) { Log.Warn("etat pour le lanceur : " + e.Message); next += 10f; }
         }
@@ -89,10 +97,27 @@ namespace MWCoop.Net
                 sb.Append("joueur\t").Append(pi.Id).Append('\t').Append(Clean(pi.Name)).Append('\t').Append(ping).Append('\t').Append(pi.Level == 1 ? 1 : 0).Append('\t')
                   .Append(pi.SteamId).Append('\t').Append(Clean(pi.Skin)).Append('\t').Append(pi.Local ? 1 : 0).Append('\n');
             }
-            string path = Path.Combine(dir, "serveur.txt"), tmp = path + ".tmp";
-            File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(tmp, path);
+            // Les acces au disque peuvent bloquer une image entiere. Seul le texte
+            // termine passe au thread d'ecriture, jamais les objets Unity ou la session.
+            writing = true;
+            try
+            {
+                if (!System.Threading.ThreadPool.QueueUserWorkItem(PublishState, sb.ToString())) writing = false;
+            }
+            catch { writing = false; throw; }
+        }
+
+        static void PublishState(object text)
+        {
+            try
+            {
+                string path = Path.Combine(dir, "serveur.txt"), tmp = path + ".tmp";
+                File.WriteAllText(tmp, (string)text, new UTF8Encoding(false));
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(tmp, path);
+            }
+            catch (Exception e) { writeError = e.Message; }
+            finally { writing = false; }
         }
 
         static void Commands()

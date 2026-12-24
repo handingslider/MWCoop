@@ -17,8 +17,8 @@ namespace MWCoop
     //      <tenue>-portrait.png : 128 x 128, tete et epaules, tourne de 15 degres ;
     //      index.txt (UTF-8, sans BOM, lignes \n) : « MWSK 1 <version> » puis « tenue<TAB>libelle » ; efface au debut,
     //        ecrit en dernier. Chaque fichier est ecrit sous un nom temporaire puis renomme.
-    //    Une vue par image (la pose et l'angle sont poses en LateUpdate, le rendu a la fin de l'image, apres le calcul
-    //    des maillages animes) : ~17 images par tenue. [Coop] ApercuTenues=0 : jamais.
+    //    Pose en LateUpdate, rendu en fin d'image apres le calcul des maillages animes.
+    //    Les lectures GPU sont espacees pour laisser respirer le jeu. [Coop] ApercuTenues=0 : jamais.
     //  - Apercu en direct du menu F10 > APPARENCE (Live) : la tenue en surbrillance, qui tourne lentement (glisser a la
     //    souris pour la tourner), rendue une fois par image tant que le menu la montre. [Coop] ApercuTenuesMenu=0 : rien.
     // Fond transparent sans dependre du canal alpha des shaders du jeu : chaque vue est rendue sur fond noir puis sur
@@ -60,8 +60,10 @@ namespace MWCoop
         static bool forcePending, testing;
         static List<string> todo;
         static int skinIdx, step, written;
-        static float jobT0;
-        static RenderTexture frameRt, portraitRt;
+        static float jobT0, nextShot;
+        static int readFrame = -1;
+        static bool portraitWritten;
+        static RenderTexture frameRt, frameWhite, portraitRt, portraitWhite;
         static Texture2D readA, readB, readPA, readPB, stripTex, portraitTex;
         static Color32[] strip;
 
@@ -111,6 +113,13 @@ namespace MWCoop
 
         public static void Update()
         {
+            if (todo != null && readFrame >= 0 && Time.frameCount >= readFrame)
+            {
+                readFrame = -1;
+                try { ReadShot(); }
+                catch (System.Exception e) { Log.Error("tenues : lecture " + e); EndJob(); }
+                return;
+            }
             if (exportSteps != null) { if (PlayerSync.InGame) StepExport(); return; }
             if (!PlayerSync.InGame || todo != null || checkAt < 0 || Time.realtimeSinceStartup < checkAt) return;
             checkAt = -1;
@@ -163,7 +172,9 @@ namespace MWCoop
             catch (System.Exception e) { Log.Warn("tenues : dossier " + Dir + " : " + e.Message); return; }
             int aa = Mathf.Clamp(Config.GetInt("Coop", "ApercuTenuesAA", 1), 1, 8);   // ReadPixels sur une RenderTexture multi-echantillonnee lit du noir (Unity 5.0)
             frameRt = NewRt(FrameW, FrameH, aa);
+            frameWhite = NewRt(FrameW, FrameH, aa);
             portraitRt = NewRt(PortraitSize, PortraitSize, aa);
+            portraitWhite = NewRt(PortraitSize, PortraitSize, aa);
             readA = NewTex(FrameW, FrameH); readB = NewTex(FrameW, FrameH);
             readPA = NewTex(PortraitSize, PortraitSize); readPB = NewTex(PortraitSize, PortraitSize);
             stripTex = NewTex(FrameW * Frames, FrameH);
@@ -171,7 +182,7 @@ namespace MWCoop
             strip = new Color32[FrameW * Frames * FrameH];
             todo = list;
             skinIdx = step = written = 0;
-            jobT0 = Time.realtimeSinceStartup;
+            nextShot = jobT0 = Time.realtimeSinceStartup;
             forcePending = false;
             Log.Info("tenues : " + list.Count + " apercus a faire" + (forced ? " (forces)" : " (cache absent ou perime)") + ", couche " + layer);
             StartLoop();
@@ -221,10 +232,14 @@ namespace MWCoop
         static void EndJob()
         {
             todo = null;
+            readFrame = -1;
             if (frameRt != null) frameRt.Release();
+            if (frameWhite != null) frameWhite.Release();
             if (portraitRt != null) portraitRt.Release();
+            if (portraitWhite != null) portraitWhite.Release();
+            Free(frameWhite); Free(portraitWhite);
             Free(frameRt); Free(portraitRt); Free(readA); Free(readB); Free(readPA); Free(readPB); Free(stripTex); Free(portraitTex);
-            frameRt = portraitRt = null;
+            frameRt = frameWhite = portraitRt = portraitWhite = null;
             readA = readB = readPA = readPB = stripTex = portraitTex = null;
             strip = null;
             if (gen != null && gen.Alive) gen.A.Destroy();
@@ -316,13 +331,17 @@ namespace MWCoop
         // Apres les animations : tenue, angle et pose de chaque personnage a photographier dans cette image.
         public static void LateUpdate()
         {
+            float now = Time.realtimeSinceStartup;
             if (todo != null)
             {
                 if (gen == null || !gen.Alive || cam == null) { Log.Warn("tenues : studio perdu, apercus interrompus"); EndJob(); }
-                else Pose(gen, todo[skinIdx], step >= Frames ? -15f : -22.5f * step, 0f);   // vers sa gauche
+                else if (readFrame < 0 && now >= nextShot && (Time.unscaledDeltaTime < 0.04f || now - nextShot >= 0.15f))
+                {
+                    if (step > Frames) gen.Posed = true;   // encodage seul
+                    else Pose(gen, todo[skinIdx], step == Frames ? -15f : -22.5f * step, 0f);
+                }
             }
             bool want = Time.frameCount - liveFrame <= 2 && liveSkin != null && !liveBroken && PlayerSync.InGame;
-            float now = Time.realtimeSinceStartup;
             if (!want)
             {
                 if (live != null && live.Alive && live.A.Root.activeSelf) { live.A.Root.SetActive(false); ReleaseLive(); }
@@ -371,7 +390,13 @@ namespace MWCoop
                 {
                     gen.Posed = false;
                     any = true;
-                    try { GenStep(); }
+                    try
+                    {
+                        GenStep();
+                        // Au plus 20 prises/s, sans rattrapage apres un a-coup. La vue
+                        // interactive du menu reste rendue a chaque image.
+                        nextShot = Time.realtimeSinceStartup + 0.05f;
+                    }
                     catch (System.Exception e) { Log.Error("tenues : " + e); EndJob(); }
                 }
                 if (live != null && live.Posed)
@@ -413,23 +438,42 @@ namespace MWCoop
         static void GenStep()
         {
             if (!gen.Measured) { Measure(gen); return; }
-            string s = todo[skinIdx];
-            if (step < Frames)
+            if (step <= Frames)
             {
-                FrameBody(gen, FrameW, FrameH, 8f, 10f);
-                Color32[] px = Matte(frameRt, readA, readB);
-                for (int y = 0; y < FrameH; y++) System.Array.Copy(px, y * FrameW, strip, y * FrameW * Frames + step * FrameW, FrameW);
-                step++;
+                // Les deux fonds ont exactement la meme pose. Ne pas vider la file GPU
+                // entre les deux rendus : lire la paire deux images plus tard, avant le rendu du jeu.
+                bool portrait = step == Frames;
+                if (portrait) FramePortrait(gen); else FrameBody(gen, FrameW, FrameH, 8f, 10f);
+                Render(portrait ? portraitRt : frameRt, new Color(0f, 0f, 0f, 0f));
+                Render(portrait ? portraitWhite : frameWhite, new Color(1f, 1f, 1f, 0f));
+                readFrame = Time.frameCount + 2;
                 return;
             }
-            FramePortrait(gen);
-            portraitTex.SetPixels32(Matte(portraitRt, readPA, readPB));
+            string s = todo[skinIdx];
             stripTex.SetPixels32(strip);
-            bool ok = Write(Path.Combine(Dir, s + "-portrait.png"), portraitTex.EncodeToPNG());
-            ok &= Write(Path.Combine(Dir, s + ".png"), stripTex.EncodeToPNG());
-            if (ok) written++;
+            if (Write(Path.Combine(Dir, s + ".png"), stripTex.EncodeToPNG()) && portraitWritten) written++;
             step = 0;
             if (++skinIdx >= todo.Count) Finish();
+        }
+
+        static void ReadShot()
+        {
+            bool portrait = step == Frames;
+            RenderTexture black = portrait ? portraitRt : frameRt, white = portrait ? portraitWhite : frameWhite;
+            if (!black.IsCreated() || !white.IsCreated()) return;   // changement de resolution : reprendre la meme pose
+            Texture2D a = portrait ? readPA : readA, b = portrait ? readPB : readB;
+            Read(black, a); Read(white, b);
+            Color32[] px = Matte(a, b);
+            if (step < Frames)
+            {
+                for (int y = 0; y < FrameH; y++) System.Array.Copy(px, y * FrameW, strip, y * FrameW * Frames + step * FrameW, FrameW);
+            }
+            else
+            {
+                portraitTex.SetPixels32(px);
+                portraitWritten = Write(Path.Combine(Dir, todo[skinIdx] + "-portrait.png"), portraitTex.EncodeToPNG());
+            }
+            step++;
         }
 
         static void Finish()
@@ -531,19 +575,15 @@ namespace MWCoop
         }
 
         // Rendu sur fond noir puis blanc : couleur et couverture (alpha) de chaque pixel.
-        static Color32[] Matte(RenderTexture rt, Texture2D ta, Texture2D tb)
+        static Color32[] Matte(Texture2D ta, Texture2D tb)
         {
-            Render(rt, new Color(0f, 0f, 0f, 0f));
-            Read(rt, ta);
-            Render(rt, new Color(1f, 1f, 1f, 0f));
-            Read(rt, tb);
             Color32[] a = ta.GetPixels32(), b = tb.GetPixels32();
             for (int i = 0; i < a.Length; i++)
             {
                 Color32 p = a[i], q = b[i];
                 int cov = 255 - ((q.r - p.r) + (q.g - p.g) + (q.b - p.b)) / 3;
                 if (cov <= 2) { a[i] = new Color32(0, 0, 0, 0); continue; }
-                if (cov > 255) cov = 255;
+                if (cov >= 255) { a[i].a = 255; continue; }
                 a[i] = new Color32(Un(p.r, cov), Un(p.g, cov), Un(p.b, cov), (byte)cov);
             }
             return a;
@@ -558,9 +598,12 @@ namespace MWCoop
         static void Read(RenderTexture rt, Texture2D t)
         {
             RenderTexture prev = RenderTexture.active;
-            RenderTexture.active = rt;
-            t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
-            RenderTexture.active = prev;
+            try
+            {
+                RenderTexture.active = rt;
+                t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+            }
+            finally { RenderTexture.active = prev; }
         }
 
         static Light[] sceneLights;

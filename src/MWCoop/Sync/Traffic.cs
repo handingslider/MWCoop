@@ -258,14 +258,20 @@ namespace MWCoop
             }
             int moving = 0;
             Perf.MarkStart();
-            foreach (Ent e in ents)
+            if (camT == null) { Camera c = Game.MainCam; if (c != null) camT = c.transform; }
+            bool hasCamera = camT != null;
+            Vector3 eye = hasCamera ? camT.position : Vector3.zero;
+            int frame = Time.frameCount;
+            for (int index = 0; index < ents.Count; index++)
             {
+                Ent e = ents[index];
                 if (e.T == null || e.LastRecv <= 0) continue;
                 if (e.Owner == Session.LocalId) continue;   // physique ici (choc) : rien de l'hote
                 // Loin de la camera (plus de 120 m) : posee une image sur 3, avec le temps cumule (0,4 ms par image pour
                 // 9 voitures sinon ; retour de joueurs 10/10, performances).
-                if (camT == null) { Camera c = Game.MainCam; if (c != null) camT = c.transform; }
-                if (camT != null && (e.T.position - camT.position).sqrMagnitude > 120f * 120f && (Time.frameCount + ++far) % 3 != 0) { e.SkipDt += Time.deltaTime; continue; }
+                // Repartir les entites par rang stable : un compteur cumule entre les images
+                // pouvait toujours sauter les memes voitures quand leur nombre valait 3n+2.
+                if (hasCamera && (e.T.position - eye).sqrMagnitude > 120f * 120f && (frame + index) % 3 != 0) { e.SkipDt += Time.deltaTime; continue; }
                 fdt = Time.deltaTime + e.SkipDt; e.SkipDt = 0f;
                 Follow(e);
                 if (e.Vel.sqrMagnitude > 0.5f) moving++;
@@ -1346,7 +1352,6 @@ namespace MWCoop
 
         static Transform camT;
         static float fdt;   // temps depuis la derniere pose de cette entite
-        static int far;
 
         static void Follow(Ent e)
         {

@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 
 namespace MWCoop
@@ -37,22 +36,47 @@ namespace MWCoop
         static bool done;
         static float at = -1f;
 
-        public static void OnLevelLoaded() { done = false; at = PlayerSync.InGame ? Time.realtimeSinceStartup + 1f : -1f; }
+        static IEnumerator<bool> work;
+        public static bool Busy { get { return work != null || (!done && at >= 0f && Kauppa.Active); } }
+
+        public static void OnLevelLoaded()
+        {
+            work = null; done = false;
+            KinoPadY = OsatPadY = float.NaN;
+            at = PlayerSync.InGame ? Time.realtimeSinceStartup + 1f : -1f;
+        }
 
         public static void Update()
         {
-            if (done || at < 0f || Time.realtimeSinceStartup < at || !Ajouts.Ready) return;   // (invite : les choix de l'hote d'abord)
-            if (!Kauppa.Active) return;   // (sans les ajouts COOP ni la boutique : la foret reste -- revu tant qu'ils sont coupes : l'annonce de l'hote peut arriver apres)
-            done = true;
-            if (Config.GetInt("Boutique", "Defrichage", 1) == 0) { Log.Info("defrichage : coupe ([Boutique] Defrichage=0)"); return; }
+            if (work == null)
+            {
+                if (done || at < 0f || Time.realtimeSinceStartup < at || !Ajouts.Ready || !Kauppa.Active) return;
+                done = true;
+                if (Config.GetInt("Boutique", "Defrichage", 1) == 0) { Log.Info("defrichage : coupe ([Boutique] Defrichage=0)"); return; }
+                work = ClearSteps();
+            }
+            // Chaque collision de foret est reconstruite par Unity en un seul appel.
+            // Ne pas en enchainer trois dans la meme image.
+            var budget = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                do { if (!work.MoveNext()) { work = null; break; } }
+                while (MapExport.Active || budget.ElapsedMilliseconds < 3);
+            }
+            catch { work = null; throw; }
+        }
+
+        static IEnumerator<bool> ClearSteps()
+        {
             s21On = Ajouts.Shop || Ajouts.Museum;
             kinoOn = Kauppa.KinoOn;
             kinoPlot = kinoOn ? Kauppa.KinoPlot() : new Vector2[0];
             osatOn = Kauppa.OsatOn;
             osatPlot = osatOn ? Kauppa.OsatPlot() : new Vector2[0];
             GameObject mesh = GameObject.Find("MAP/MESH");
-            if (mesh == null) { Log.Info("defrichage : MAP/MESH introuvable"); return; }
+            if (mesh == null) { Log.Info("defrichage : MAP/MESH introuvable"); yield break; }
             var sw = System.Diagnostics.Stopwatch.StartNew();
+            var scratch = new Scratch();
             int trees = 0, colls = 0;
             Transform fol = mesh.transform.Find("FOLIAGE");
             if (fol != null)
@@ -60,7 +84,8 @@ namespace MWCoop
                 {
                     Transform t = fol.Find(n);
                     MeshFilter mf = t != null ? t.GetComponent<MeshFilter>() : null;
-                    if (mf != null && mf.sharedMesh != null) trees += Clear(mf.sharedMesh, t, n);
+                    if (mf != null && mf.sharedMesh != null) trees += Clear(mf.sharedMesh, t, n, scratch);
+                    sw.Stop(); yield return true; sw.Start();
                 }
             foreach (string n in Colls)
             {
@@ -68,9 +93,10 @@ namespace MWCoop
                 MeshCollider mc = t != null ? t.GetComponent<MeshCollider>() : null;
                 if (mc == null || mc.sharedMesh == null) continue;
                 Mesh m = mc.sharedMesh;
-                int k = Clear(m, t, n);
+                int k = Clear(m, t, n, scratch);
                 if (k > 0) { mc.sharedMesh = null; mc.sharedMesh = m; }   // (collision refaite)
                 colls += k;
+                sw.Stop(); yield return true; sw.Start();
             }
             Log.Info("defrichage : " + trees + " arbre(s) et buisson(s), " + colls + " tronc(s) retires du terrain du coin s21 (" + sw.ElapsedMilliseconds + " ms)");
             Terrace();
@@ -335,28 +361,51 @@ namespace MWCoop
 
         static int Find(int[] p, int i) { while (p[i] != i) { p[i] = p[p[i]]; i = p[i]; } return i; }
 
+        // Les massifs sont traites successivement. Un seul espace de travail pour le niveau.
+        class Scratch
+        {
+            public bool[] Near;
+            public int[] Parent;
+            public float X0 = float.MaxValue, X1 = float.MinValue, Z0 = float.MaxValue, Z1 = float.MinValue;
+            public Scratch()
+            {
+                if (s21On) Include(Plot);
+                Include(kinoPlot); Include(osatPlot);
+            }
+            void Include(Vector2[] poly)
+            {
+                foreach (Vector2 p in poly)
+                {
+                    X0 = Mathf.Min(X0, p.x - 15f); X1 = Mathf.Max(X1, p.x + 15f);
+                    Z0 = Mathf.Min(Z0, p.y - 15f); Z1 = Mathf.Max(Z1, p.y + 15f);
+                }
+            }
+        }
+
         // Retire de 'm' les ilots dont le pied est dans le terrain ; rend leur nombre.
-        static int Clear(Mesh m, Transform t, string name)
+        static int Clear(Mesh m, Transform t, string name, Scratch scratch)
         {
             Vector3[] v;
             try { v = m.vertices; } catch { Log.Info("defrichage : " + name + " illisible"); return 0; }
             if (v == null || v.Length == 0) { Log.Info("defrichage : " + name + " illisible ou vide"); return 0; }
             // boite du terrain + 15 m (rayon d'un grand arbre), dans le repere du maillage
-            float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
-            foreach (Vector2 p in (s21On ? Plot : new Vector2[0]).Concat(kinoPlot).Concat(osatPlot)) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); z0 = Mathf.Min(z0, p.y); z1 = Mathf.Max(z1, p.y); }
-            x0 -= 15f; x1 += 15f; z0 -= 15f; z1 += 15f;
-            var near = new bool[v.Length];
-            var world = new Vector3[v.Length];
+            if (scratch.Near == null || scratch.Near.Length < v.Length)
+            {
+                scratch.Near = new bool[v.Length];
+                scratch.Parent = new int[v.Length];
+            }
+            var near = scratch.Near;
             Matrix4x4 l2w = t.localToWorldMatrix;
             bool any = false;
             for (int i = 0; i < v.Length; i++)
             {
                 Vector3 w = l2w.MultiplyPoint3x4(v[i]);
-                if (w.x >= x0 && w.x <= x1 && w.z >= z0 && w.z <= z1) { near[i] = true; world[i] = w; any = true; }
+                near[i] = w.x >= scratch.X0 && w.x <= scratch.X1 && w.z >= scratch.Z0 && w.z <= scratch.Z1;
+                if (near[i]) { v[i] = w; any = true; }   // m.vertices est deja une copie
             }
             if (!any) return 0;
-            var parent = new int[v.Length];
-            for (int i = 0; i < parent.Length; i++) parent[i] = i;
+            var parent = scratch.Parent;
+            for (int i = 0; i < v.Length; i++) parent[i] = i;
             var tris = new int[m.subMeshCount][];
             for (int s = 0; s < m.subMeshCount; s++)
             {
@@ -377,7 +426,7 @@ namespace MWCoop
                 if (!near[i]) continue;
                 int r = Find(parent, i);
                 Vector3 f;
-                if (!foot.TryGetValue(r, out f) || world[i].y < f.y) foot[r] = world[i];
+                if (!foot.TryGetValue(r, out f) || v[i].y < f.y) foot[r] = v[i];
             }
             var gone = new HashSet<int>();
             foreach (KeyValuePair<int, Vector3> kv in foot) if (Inside(kv.Value.x, kv.Value.z)) gone.Add(kv.Key);   // (coin s21 et cinema)
@@ -385,14 +434,14 @@ namespace MWCoop
             for (int s = 0; s < tris.Length; s++)
             {
                 int[] tr = tris[s];
-                var keep = new List<int>(tr.Length);
+                int count = 0;
                 for (int i = 0; i + 2 < tr.Length; i += 3)
                 {
                     int a = tr[i];
                     if (near[a] && gone.Contains(Find(parent, a))) continue;
-                    keep.Add(a); keep.Add(tr[i + 1]); keep.Add(tr[i + 2]);
+                    tr[count++] = a; tr[count++] = tr[i + 1]; tr[count++] = tr[i + 2];
                 }
-                if (keep.Count != tr.Length) m.SetTriangles(keep.ToArray(), s);
+                if (count != tr.Length) { System.Array.Resize(ref tr, count); m.SetTriangles(tr, s); }
             }
             Log.Info("defrichage : " + name + " : " + gone.Count + " ilot(s) retire(s)");
             return gone.Count;

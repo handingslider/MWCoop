@@ -2641,9 +2641,8 @@ namespace MWCoop
         }
 
         // ---------------------------------------------------------------- vetements (Wear)
-        // Veste, combinaison : l'objet du jeu n'est qu'un rouleau de tissu ; le corps prend la teinte du tissu (moyenne
-        // de sa texture : veste brune, combinaison camouflage bleutee), ou une autre matiere de PNJ si [Coop]
-        // ApparenceVeste / ApparenceCombinaison en nomme une. Casque : copie de ses maillages, sur la tete.
+        // Veste et combinaison : matiere du jeu ou celle choisie dans [Coop], teinte en repli.
+        // Casque : copie de ses maillages, sur la tete.
         int clothFlags;
         Material baseMat, clothMat;
         GameObject helmet, helmetSrc;
@@ -2658,28 +2657,18 @@ namespace MWCoop
             int kind = (clothFlags & PlayerSync.F_Coverall) != 0 ? 2 : (clothFlags & PlayerSync.F_Jacket) != 0 ? 1 : 0;
             if (kind != 0 && m != null)
             {
-                // Autre matiere seulement si le reglage en nomme une (vide par defaut : teinte).
                 string sw = Config.Get("Coop", kind == 1 ? "ApparenceVeste" : "ApparenceCombinaison", "");
-                Material swap = sw.Length > 0 ? FindMaterial(sw) : null;
+                Material swap = FindMaterial(sw);
+                // Les deux objets de MWC utilisent deja les atlas des hauts du bodymesh, mains comprises.
+                // Repeter la texture (ancien VesteRepete) dessinait les mains sur le torse.
+                if (swap == null && !Game.Msc && Config.GetInt("Coop", "VesteTexture", 1) != 0)
+                    swap = FindMaterial(kind == 1 ? "char_shirt13" : "char_shirt22");
                 if (swap != null) m = swap;
                 else if (m.HasProperty("_Color"))
                 {
                     clothMat = new Material(m);
-                    // Le tissu de l'objet du jeu (JD, 20/10, liste de Menor : « la veste n'est qu'un haut plus fonce ») : sa
-                    // texture sur le haut de l'avatar, repetee [Coop] VesteRepete fois ; sans texture lisible, la teinte d'avant.
-                    Texture tex = Config.GetInt("Coop", "VesteTexture", 1) != 0 ? ClothTexture(kind == 1 ? 0 : 1) : null;
-                    if (tex != null)
-                    {
-                        float rep = Config.GetFloat("Coop", "VesteRepete", 2f);
-                        clothMat.mainTexture = tex;
-                        clothMat.mainTextureScale = new Vector2(rep, rep);
-                        clothMat.color = Color.white;
-                    }
-                    else
-                    {
-                        Color tint = ParseColor(Config.Get("Coop", kind == 1 ? "TeinteVeste" : "TeinteCombinaison", kind == 1 ? "1,0.83,0.72" : "0.57,0.86,1"));
-                        clothMat.color = m.color * tint;
-                    }
+                    Color tint = ParseColor(Config.Get("Coop", kind == 1 ? "TeinteVeste" : "TeinteCombinaison", kind == 1 ? "1,0.83,0.72" : "0.57,0.86,1"));
+                    clothMat.color = m.color * tint;
                     m = clothMat;
                 }
             }
@@ -2690,16 +2679,6 @@ namespace MWCoop
             if (arr.Length > 2) arr[2] = FindMaterial(look.Face) ?? (defMats != null && defMats.Length > 2 ? defMats[2] : arr[2]);
             body.sharedMaterials = arr;
             Accessories(look);
-        }
-
-        // Texture du tissu de la veste (0) ou de la combinaison (1) : celle de l'objet du jeu (Wear, objet de base de ce genre).
-        static Texture ClothTexture(int itemKind)
-        {
-            GameObject go = Wear.ItemObject(itemKind);
-            if (go == null) return null;
-            foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
-                if (r.sharedMaterial != null && r.sharedMaterial.mainTexture != null) return r.sharedMaterial.mainTexture;
-            return null;
         }
 
         // Couverture sur le dormeur (demande d'un joueur, 07/10) : un drap epais des pieds a la poitrine, dans le repere de

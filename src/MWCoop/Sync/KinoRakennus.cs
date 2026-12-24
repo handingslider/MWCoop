@@ -66,12 +66,13 @@ namespace MWCoop
             return string.Format(ci, "{0:F1},{1:F1},{2:F1},{3:F1},{4:F1}", m.x, m.z, yaw, KL + 1.5f, (KPark + 0.5f + KD) / 2f);
         }
 
-        static void BuildKino()
+        static IEnumerator<bool> BuildKino()
         {
             Vector3 place; float yaw; string fl;
             KinoFrame(out place, out yaw, out fl);
             Quaternion rot = Quaternion.Euler(0, yaw, 0);
             KinoMaterials();
+            yield return true;
             // sol sous le batiment (le plancher : plateforme du defrichage + 0,2, sinon le plus haut sous l'emprise + 0,3)
             float gMax = float.MinValue, gMin = float.MaxValue;
             for (float x = -KL; x <= KL; x += 2f)
@@ -99,16 +100,25 @@ namespace MWCoop
             {
                 KinoParking();   // (avant les collisions du batiment : le parking suit le sol)
                 Flush();
+                // Les autres modules doivent retrouver la racine de la boutique entre deux etapes.
+                root = keepRoot; yield return true; root = kino;
                 KinoShell(down);
                 KinoFront();
                 KinoRoofs();
-                foreach (float s in new[] { -1f, 1f }) KinoSalle(s);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    root = keepRoot; yield return true; root = kino;
+                    KinoSalle(s);
+                }
+                root = keepRoot; yield return true; root = kino;
                 KinoLobby();
                 Flush();
                 KinoDoors();
                 KinoLights();
                 KinoShelter();
+                root = keepRoot; yield return true; root = kino;
                 KinoVendor();
+                root = keepRoot; yield return true; root = kino;
                 KinoSaliSetup();
             }
             finally { root = keepRoot; }

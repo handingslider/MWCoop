@@ -155,11 +155,15 @@ namespace MWCoop
             kinoTexts.Add(m);
         }
         static readonly List<Material> kinoTexts = new List<Material>();
+        static Texture textAtlas;
 
         static void TickKinoTexts()
         {
             if (arial == null) return;
-            foreach (Material m in kinoTexts) if (m != null && m.mainTexture != arial.material.mainTexture) m.mainTexture = arial.material.mainTexture;   // (atlas refait par la police)
+            Texture atlas = arial.material.mainTexture;
+            if (atlas == textAtlas) return;
+            textAtlas = atlas;
+            foreach (Material m in kinoTexts) if (m != null) m.mainTexture = atlas;
         }
 
         // ---------------------------------------------------------------- achats, accueil

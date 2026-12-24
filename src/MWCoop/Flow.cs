@@ -69,7 +69,14 @@ namespace MWCoop
         {
             // Button :: SkipIntro, 'State 2' attend Echap/Entree -> LOAD -> LoadLevel GAME (My Summer Car : Button :: FSM).
             PlayMakerFSM f = Game.FindFsm("Button", Game.Msc ? "FSM" : "SkipIntro");
-            if (f != null && f.ActiveStateName == "State 2") { Log.Info("introduction passee"); f.SendEvent("LOAD"); }
+            if (f != null && f.ActiveStateName == "State 2")
+            {
+                // Un invite peut arriver apres ButtonBegin, pendant le passage a l'intro.
+                // Le prevenir avant le chargement bloquant de GAME pour garder son numero.
+                Session.AnnounceLoading();
+                Log.Info("introduction passee");
+                f.SendEvent("LOAD");
+            }
         }
 
         static void Menu()

@@ -255,9 +255,10 @@ namespace MWCoop
             // (HOMENEW) et usine (JOBS/FACTORY), visent la MEME prise de voiture (Socket, SORBET) : cle = l'UT
             // de sauvegarde de la prise (HeaterCable1On, HeaterCable2On). Avec Socket pour cle, l'une ecrasait
             // l'autre et la prise de la maison n'etait plus rejouee chez les autres.
-            foreach (PlayMakerFSM f in Object.FindObjectsOfType<PlayMakerFSM>())
+            foreach (Object o in Game.FsmsNamed("Data"))
             {
-                if (f.FsmName != "Data" || hooked.Contains(f) || !f.gameObject.name.StartsWith("cable plug")) continue;
+                var f = o as PlayMakerFSM;
+                if (f == null || hooked.Contains(f) || !f.gameObject.activeInHierarchy || !f.gameObject.name.StartsWith("cable plug")) continue;
                 if (f.Fsm.GetState("Heater on") == null || f.Fsm.GetState("Heater off") == null) continue;
                 string pk = PlugKey(f);
                 if (pk == null || byKey.ContainsKey(pk) || !Replay.Claim(f, "portieres")) continue;
