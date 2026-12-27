@@ -10,11 +10,11 @@ namespace MWCoop
     // le temps du dessin (Kit.Begin / Kit.End) ; place du F10 : [Hud] MenuPosition (0 centre, 1 gauche).
     public static class Kit
     {
-        public static readonly Color Ink = Style.M(new Color(0.93f, 0.96f, 0.98f), Style.White);
-        public static readonly Color Soft = Style.M(new Color(0.86f, 0.90f, 0.95f), new Color(0.95f, 0.91f, 0.80f));
-        public static readonly Color Muted = Style.M(new Color(0.62f, 0.70f, 0.78f), new Color(0.81f, 0.78f, 0.69f));
-        public static readonly Color Faint = Style.M(new Color(0.51f, 0.59f, 0.68f), new Color(0.72f, 0.68f, 0.59f));
-        public static readonly Color Ice = Style.M(new Color(0.65f, 0.85f, 1f), Style.Accent);
+        public static readonly Color Ink = Style.White;
+        public static readonly Color Soft = Style.M(new Color32(219, 239, 247, 255), new Color(0.95f, 0.91f, 0.80f));
+        public static readonly Color Muted = Style.M(new Color32(194, 224, 235, 255), new Color(0.81f, 0.78f, 0.69f));
+        public static readonly Color Faint = Style.M(Style.Dim, new Color(0.72f, 0.68f, 0.59f));
+        public static readonly Color Ice = Style.Accent;
         public static readonly Color OnIce = Style.M(new Color(0.04f, 0.09f, 0.15f), new Color(0.09f, 0.08f, 0.03f));
         public static readonly Color Amber = new Color(1f, 0.71f, 0.36f);
         public static readonly Color Green = new Color(0.42f, 0.86f, 0.56f);
@@ -82,9 +82,8 @@ namespace MWCoop
             var r = new Rect(x, Mathf.Round(cy - h / 2), w, h);
             if (Painting)
             {
-                if (Game.Msc) Style.Frame(r, 1);
-                else Style.Ring(r, P(5), A(Ice, 0.30f));
-                Style.Text(r, label, 11, TextAnchor.MiddleCenter, Game.Msc ? Ice : Soft);
+                Style.Frame(r, 1);
+                Style.Text(r, label, 11, TextAnchor.MiddleCenter, Ice);
             }
             return w;
         }
@@ -101,7 +100,7 @@ namespace MWCoop
         // Titre de section : petites capitales grises.
         public static void Section(Rect r, string caps)
         {
-            if (Painting) Style.Text(r, caps, 11, TextAnchor.LowerLeft, Game.Msc ? Ink : Faint);
+            if (Painting) Style.Text(r, caps, 11, TextAnchor.LowerLeft, Ink);
         }
 
         // Pastille arrondie (etat, role).
@@ -131,11 +130,8 @@ namespace MWCoop
             float rad = Mathf.Min(r.height / 2f, P(9));
             Color fg;
             if (!enabled) { Style.Round(r, rad, A(Color.white, 0.03f)); Style.Ring(r, rad, Sep); fg = Faint; }
-            else if (Game.Msc) fg = Style.SummerButton(r, kind == 1, hot, kind == 2);
-            else if (kind == 1) { Style.Round(r, rad, hot ? Ice : new Color(0.55f, 0.76f, 0.95f)); fg = OnIce; }
-            else if (kind == 2) { Style.Round(r, rad, A(Red, hot ? 0.22f : 0.08f)); Style.Ring(r, rad, A(Red, hot ? 0.8f : 0.4f)); fg = Red; }
-            else { Style.Round(r, rad, A(Color.white, hot ? 0.12f : 0.05f)); Style.Ring(r, rad, hot ? A(Ice, 0.7f) : A(Ice, 0.18f)); fg = Soft; }
-            if (Game.Msc && !string.IsNullOrEmpty(label))
+            else fg = Style.MenuButton(r, kind == 1, hot, kind == 2);
+            if (!string.IsNullOrEmpty(label))
             {
                 float left = P(6);
                 if (icon != null)
@@ -146,10 +142,7 @@ namespace MWCoop
                 Style.MenuLabel(new Rect(r.x + left, r.y, r.width - left - P(6), r.height), label, size, fg, TextAnchor.MiddleCenter);
                 return click;
             }
-            float iw = icon != null ? P(14) : 0f, tw = label.Length > 0 ? Style.Width(label, size) : 0f, gap = icon != null && label.Length > 0 ? P(6) : 0f;
-            float x0 = Mathf.Round(r.center.x - (iw + gap + tw) / 2);
-            if (icon != null) Icon(new Rect(x0, r.center.y - iw / 2, iw, iw), icon, fg);
-            if (tw > 0f) Style.Text(new Rect(x0 + iw + gap, r.y, tw + P(2), r.height), label, size, TextAnchor.MiddleLeft, fg);
+            if (icon != null) Icon(new Rect(r.center.x - P(7), r.center.y - P(7), P(14), P(14)), icon, fg);
             return click;
         }
 
@@ -160,15 +153,8 @@ namespace MWCoop
             Style.Round(r, r.height / 2, on ? Ice : A(Color.white, hot ? 0.24f : 0.16f));
             float d = r.height - P(4);
             float kx = on ? r.xMax - d - P(2) : r.x + P(2);
-            if (Game.Msc)
-            {
-                Style.Frame(r, 1);
-                var knob = new Rect(kx, r.y + P(2), d, d);
-                Style.Fill(knob, on ? OnIce : Soft);
-                if (hot) Style.Frame(r, 2);
-                return;
-            }
-            Style.Round(new Rect(kx, r.y + P(2), d, d), d / 2, Color.white);
+            Style.Frame(r, hot ? 2 : 1);
+            Style.Fill(new Rect(kx, r.y + P(2), d, d), on ? OnIce : Soft);
         }
 
         // Pastilles a segments (dessin) : renvoie les rectangles pour les clics.
@@ -219,29 +205,19 @@ namespace MWCoop
         // Cadre de panneau : verre et bord clair.
         public static void Frame(Rect r)
         {
-            float rad = P(18);
-            Style.Glass(r, rad);
-            if (Painting && !Game.Msc) Style.Ring(r, rad, Edge);
+            Style.Panel(r);
         }
 
         // Entete de petit panneau : titre, touche, croix de fermeture (vrai au clic sur la croix).
         public static bool Header(Rect r, string title, string key)
         {
-            if (Game.Msc)
-            {
-                float pad = P(6), keyWidth = key == null ? 0 : Style.Width(key, 11) + P(22);
-                var box = new Rect(r.x, r.y, r.width - P(32), r.height);
-                Style.Frame(box);
-                if (key != null) Keycap(box.x + pad, r.center.y, key);
-                Style.MenuLabel(new Rect(box.x + pad + keyWidth, box.y, box.width - 2 * pad - keyWidth, box.height),
-                                title, 18, Ink, TextAnchor.MiddleCenter);
-                return Button(new Rect(r.xMax - P(26), r.center.y - P(13), P(26), P(26)), "", 0, false, true, "croix");
-            }
-            if (Painting) Style.Title(r, title, Ink, TextAnchor.MiddleLeft, 18);
-            float tw = Style.TitleWidth(title, 18);
-            if (key != null) Keycap(r.x + tw + P(10), r.center.y, key);
-            float cs = P(26);
-            return Button(new Rect(r.xMax - cs, r.center.y - cs / 2, cs, cs), "", 0, false, true, "croix");
+            float pad = P(6), keyWidth = key == null ? 0 : Style.Width(key, 11) + P(22);
+            var box = new Rect(r.x, r.y, r.width - P(32), r.height);
+            Style.Frame(box);
+            if (key != null) Keycap(box.x + pad, r.center.y, key);
+            Style.MenuLabel(new Rect(box.x + pad + keyWidth, box.y, box.width - 2 * pad - keyWidth, box.height),
+                            title, 18, Ink, TextAnchor.MiddleCenter);
+            return Button(new Rect(r.xMax - P(26), r.center.y - P(13), P(26), P(26)), "", 0, false, true, "croix");
         }
     }
 }

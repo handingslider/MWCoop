@@ -14,12 +14,14 @@ namespace MWCoop
     //  - les mains a la premiere personne (HandCamera) sont eteintes, l'outil tenu est montre dans la main de l'avatar.
     public static class ThirdPerson
     {
-        public static bool Active;
+        enum View { First, Rear, Front }
+        static View view;
+        public static bool Active { get { return view != View.First; } }
         static Avatar me;
         static string meSkin;
         static bool meWarned;
         static Camera cam, handCam;
-        static bool handCamWas; static int handMaskWas = -1;
+        static bool handCamWas; static int? handMaskWas;
         static Vector3 eye, eyeLocal; static Quaternion eyeLocalRot; static bool moved;
         // (remise aux yeux en position LOCALE -- par rapport au parent, qui suit la voiture : remise en monde, une remise
         // tardive la laissait la ou la voiture etait, la vue restait sur place puis revenait d'un coup)
@@ -36,14 +38,27 @@ namespace MWCoop
         public static Vector3 EyeOf(Transform c) { return moved && cam != null && c == cam.transform ? eye : c.position; }
         public static Vector3 EyePosition { get { return moved ? eye : PlayerSync.LocalCamera != null ? PlayerSync.LocalCamera.position : Vector3.zero; } }
 
-        public static void OnLevelLoaded() { Off(); cam = null; handCam = null; handMaskWas = -1; handOverlay = null; overlayCut = false; }
+        public static void OnLevelLoaded() { Off(); cam = null; handCam = null; handMaskWas = null; handOverlay = null; overlayCut = false; }
+
+        // F5 : yeux -> dos -> face -> yeux. Garder le meme avatar entre les deux vues exterieures.
+        static void CycleView()
+        {
+            if (view == View.Front) { Off(); return; }
+            if (Config.GetInt("Coop", "SansTroisiemePersonne", 0) != 0) { if (Active) Off(); return; }
+            PutBack();
+            if (!Active && handCam != null) handCamWas = handCam.enabled;
+            view = Active ? View.Front : View.Rear;
+            dist = -1f;
+            Log.Info(view == View.Front ? "vue : de face" : "vue : de dos");
+        }
 
         static void Off()
         {
+            PutBack();
             if (me != null) { me.Destroy(); me = null; }
             if (handCam != null) { handCam.enabled = handCamWas; HandMask(false); }
             if (Active) Log.Info("vue : premiere personne");
-            Active = false; dist = -1f;
+            view = View.First; dist = -1f;
         }
 
         public static void Update()
@@ -52,10 +67,9 @@ namespace MWCoop
             if (!PlayerSync.InGame || !Session.Active && !Kauppa.SelfBodyWanted) { if (Active || me != null) Off(); return; }
             if (!Menu.Open && !Menu.ChatOpen && !MapPanel.Open && !CheatPanel.Open && !WalletPanel.Open && !DroneCam.Active && Input.GetKeyDown(Keys.View))
             {
-                if (Active) Off();
-                else if (Config.GetInt("Coop", "SansTroisiemePersonne", 0) == 0) { Active = true; Log.Info("vue : troisieme personne"); }
+                CycleView();
             }
-            if (Config.GetInt("Test", "TroisiemePersonne", 0) != 0 && !Active) { Active = true; Log.Info("vue : troisieme personne (essai)"); }
+            if (Config.GetInt("Test", "TroisiemePersonne", 0) != 0 && !Active) { view = View.Rear; Log.Info("vue : troisieme personne (essai)"); }
             // Camera drone : l'avatar du joueur est montre aussi (il est dans le cadre), sans reculer la camera.
             // Ray tracing a la premiere personne : l'avatar existe aussi, invisible a la camera (ombre seulement), pour les rayons.
             // (et pendant qu'un camescope pose filme : le joueur d'ici doit etre dans le film ; JD, 12/10 -- l'hote n'y etait pas)
@@ -106,8 +120,12 @@ namespace MWCoop
         static void HandMask(bool hide)
         {
             if (handCam == null || Config.GetInt("Test", "MainsMasqueLibre", 0) != 0) return;
-            if (hide) { if (handMaskWas < 0) { handMaskWas = handCam.cullingMask; handCam.cullingMask = 0; } else if (handCam.cullingMask != 0) handCam.cullingMask = 0; }
-            else if (handMaskWas >= 0) { handCam.cullingMask = handMaskWas; handMaskWas = -1; }
+            if (hide)
+            {
+                if (!handMaskWas.HasValue) handMaskWas = handCam.cullingMask;
+                if (handCam.cullingMask != 0) handCam.cullingMask = 0;
+            }
+            else if (handMaskWas.HasValue) { handCam.cullingMask = handMaskWas.Value; handMaskWas = null; }
         }
 
         // Casque : son bord interieur est l'effet plein ecran ScreenOverlay de HandCamera (Helmet::Logic l'allume et l'eteint). Le masque vide de
@@ -195,7 +213,7 @@ namespace MWCoop
         static int handLeaks, handCulls; static bool handTestDone;
         public static void TestHands(float t)
         {
-            if (t > 30f && t < 60f && !Active) { Active = true; Log.Info("vue : troisieme personne (essai mainsvue)"); }
+            if (t > 30f && t < 60f && !Active) { view = View.Rear; Log.Info("vue : troisieme personne (essai mainsvue)"); }
             if (t > 60f && !handTestDone) { handTestDone = true; Log.Info("autotest : mainsvue : camera des mains au rendu " + handCulls + " fois, dont " + handLeaks + " avec un masque (mains visibles)"); Off(); }
         }
 
@@ -206,7 +224,9 @@ namespace MWCoop
             if (moved) PutBack();   // (remise de l'image d'avant pas faite : d'abord aux yeux)
             Transform t = c.transform;
             eye = t.position; eyeLocal = t.localPosition; eyeLocalRot = t.localRotation;
-            Vector3 fwd = t.forward;
+            // Retourner la camera uniquement pour le rendu, sans modifier la visee ni la pose reseau.
+            bool front = view == View.Front;
+            Vector3 fwd = front ? -t.forward : t.forward;
             Vector3 pivot, want;
             Transform car = VehicleSync.LocalDrivingRoot ?? Seats.LocalCar;
             float target;
@@ -224,7 +244,7 @@ namespace MWCoop
             }
             else
             {
-                pivot = eye + Vector3.up * 0.25f;
+                pivot = eye + Vector3.up * (front ? -0.45f : 0.25f);
                 target = Mathf.Clamp(Config.GetFloat("Coop", "VueDistance", 2.4f), 1f, 6f);
                 want = pivot - fwd * target;
             }
@@ -243,6 +263,14 @@ namespace MWCoop
                 // (rapprochee d'un coup, eloignee en douceur : pas de va-et-vient contre un mur)
                 dist = dist < 0f || free < dist ? free : Mathf.Lerp(dist, free, 1f - Mathf.Exp(-4f * Time.deltaTime));
                 t.position = pivot + dir * Mathf.Min(dist, free);
+            }
+            if (front) t.rotation = t.rotation * Quaternion.Euler(0f, 180f, 0f);
+            if (car != null && len > 0.01f)
+            {
+                // Compenser la hauteur de la camera. De face, cadrer la carrosserie ; de dos, garder la route en vue.
+                // Viser depuis la position voulue pour que les obstacles ne changent pas brusquement l'inclinaison.
+                Vector3 focus = front ? car.TransformPoint(carBox.center) : pivot;
+                t.rotation = Quaternion.FromToRotation(t.forward, focus - want) * t.rotation;
             }
             moved = true;
             lastFrame = Time.frameCount;
@@ -284,7 +312,7 @@ namespace MWCoop
                 return;
             }
             if (mode != "vue") return;
-            if (t > 25f && !Active && testStep == 0) { testStep = 1; Active = true; Log.Info("autotest : vue troisieme personne"); }
+            if (t > 25f && !Active && testStep == 0) { testStep = 1; CycleView(); }
             string car = Config.Get("Test", "VueVoiture", "");
             if (car.Length > 0 && Session.IsHost)
             {
@@ -293,13 +321,16 @@ namespace MWCoop
                 // (vue en roulant : voiture poussee a 12 m/s de 48 a 58 s, camera notee dans le repere de la voiture)
                 Transform drv = VehicleSync.LocalDrivingRoot;
                 Rigidbody rb = drv != null ? drv.GetComponent<Rigidbody>() : null;
-                if (rb != null && t > 48f && t < 58f) { Vector3 f = drv.forward; f.y = 0; rb.velocity = f.normalized * 12f + Vector3.up * Mathf.Min(rb.velocity.y, 0f); }
+                if (rb != null && t > 48f && t < 58f && Config.GetInt("Test", "VueStatique", 0) == 0) { Vector3 f = drv.forward; f.y = 0; rb.velocity = f.normalized * 12f + Vector3.up * Mathf.Min(rb.velocity.y, 0f); }
                 if (rb != null && t > 48f && t < 60f && Time.realtimeSinceStartup >= camLogAt) { camLogAt = Time.realtimeSinceStartup + 0.5f; Log.Info("autotest : vue en roulant, camera dans la voiture " + lastCamInCar.ToString("F2") + ", vitesse " + rb.velocity.magnitude.ToString("F1")); }
                 if (t > 46f && testCar == 2) { testCar = 3; Autotest.CaptureSoon("vue-voiture", 0.05f); Transform vc = VehicleSync.LocalDrivingRoot; Vector3 dh;
                     Log.Info("autotest : vue, avatar local " + (me != null && me.Root != null ? "a " + me.Root.transform.position.ToString("F1") : "ABSENT") + ", voiture " + (vc != null ? vc.name : "aucune")
                              + (vc != null && me != null && me.Root != null ? ", repere voiture : racine " + vc.InverseTransformPoint(me.Root.transform.position).ToString("F2") + " bassin " + (me.PelvisT != null ? vc.InverseTransformPoint(me.PelvisT.position).ToString("F2") : "?") + " yeux " + vc.InverseTransformPoint(EyePosition).ToString("F2") + (Seats.DriverHead(vc, out dh) ? " tete-conducteur " + dh.ToString("F2") : "") + ", main droite a " + (me.HandRight != null ? vc.InverseTransformPoint(me.HandRight.position).ToString("F2") : "?") : "")); }
             }
             if (t > 32f && testStep == 1) { testStep = 2; Autotest.CaptureSoon("vue-pied", 0.05f); Log.Info("autotest : vue, avatar local " + (me != null && me.Root != null ? "present a " + me.Root.transform.position.ToString("F1") : "ABSENT") + ", yeux " + EyePosition.ToString("F1")); }
+            float frontAt = car.Length > 0 ? 61f : 35f;
+            if (t > frontAt && testStep == 2) { testStep = 3; CycleView(); Autotest.CaptureSoon("vue-face", 0.5f); }
+            if (t > frontAt + 3f && testStep == 3) { testStep = 4; CycleView(); Autotest.CaptureSoon("vue-yeux", 0.5f); }
         }
         static int testStep, testCar; static float testAt;
     }

@@ -3633,6 +3633,7 @@ namespace MWCoop
             if (capName != null && Time.realtimeSinceStartup >= capAt)
             {
                 string png = System.IO.Path.Combine(System.IO.Path.Combine(Log.DataDir, "dumps"), "ecran-" + capName + ".png");
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(png));
                 Application.CaptureScreenshot(png);
                 Log.Info("autotest : capture " + png);
                 capName = null;
@@ -4094,6 +4095,8 @@ namespace MWCoop
                 Spy(t);
                 if (LightsGuard.KeyReleve) { LightsGuard.KeyReleve = false; MscEtat(); }   // (mscphares : etat de la Satsuma a chaque releve, pour etat-diff.py)
                 CeintureTest(mode, t);
+                if (mode == "vue") { ThirdPerson.Test(mode, t); return; }
+                if (mode == "menu") { Menu.Test(mode, t); return; }
                 MscTest(mode, t); return;
             }
             if (Config.Get("Test", "Triche", "").Length > 0 && t > Config.GetFloat("Test", "TricheA", 30f) && !tricheDone) { tricheDone = true; foreach (string tc in Config.Get("Test", "Triche", "").Split(';')) if (tc.Trim().Length > 0) Log.Info("autotest : triche " + tc.Trim() + " -> " + (Cheats.Command(tc.Trim()) ?? "ok")); if (Config.GetInt("Test", "TricheCapture", 0) != 0) CaptureSoon("triche", 4f); }   // (« ; » : plusieurs a la suite ; TricheCapture=1 : capture 4 s apres)

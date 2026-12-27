@@ -236,7 +236,7 @@ Pick the network on the home page: **STEAM** (easiest) or **IP / VPN**.
   guest's own save is never touched**: guests play in a separate profile, and a copy of the host's game is kept for
   them ("At <host>").
 - **In game**: **F10** co-op menu, **T** chat, **V** voice (held), **N** wallet, **M** map, **F7** cheats (if the host
-  allows them), **F5** third person, **F8** drone camera, **Esc** closes. Every key can be changed in *Settings > Keys*.
+  allows them), **F5** cycles views, **F8** drone camera, **Esc** closes. Every key can be changed in *Settings > Keys*.
 - The launcher can stay open while you play: players, ping, and for the host BRING HERE and KICK. A red "!" on the
   logs icon means the last game stopped abruptly.
 
@@ -245,7 +245,7 @@ Pick the network on the home page: **STEAM** (easiest) or **IP / VPN**.
 - **Players**: everyone sees the others with the look they picked (outfit, face, pants, build, hat, glasses, hair —
   the game's clothes, community packs or their own painted images), their name tag, walking, crouching, sitting,
   smoking, drinking, carrying, waving, punching, drunk sway, passing out; the head follows the camera, even at the wheel.
-  **Third person** (F5) on foot and at the wheel.
+  **F5** cycles through first person, rear view and front view on foot and at the wheel.
 - **One world**: the host's save is sent to the guests; host's time, day, weather, clouds, snow and temperature; time
   only fast-forwards when **every** player sleeps. A guest who joins mid-game gets everything as it is. If something
   drifts, **F10 > Players > Resync the world**.
@@ -455,7 +455,7 @@ Choisissez le réseau sur l'accueil : **STEAM** (le plus simple) ou **IP / VPN**
   **La sauvegarde d'un invité n'est jamais touchée** : il joue dans un profil à part, et une copie de la partie de l'hôte
   lui est gardée (« Chez <hôte> »).
 - **En jeu** : **F10** menu coop, **T** tchat, **V** vocal (touche tenue), **N** porte-monnaie, **M** carte, **F7** triches
-  (si l'hôte les autorise), **F5** troisième personne, **F8** caméra drone, **Échap** ferme. Toutes les touches se changent
+  (si l'hôte les autorise), **F5** change de vue, **F8** caméra drone, **Échap** ferme. Toutes les touches se changent
   dans *Réglages > Touches*.
 - Le lanceur peut rester ouvert pendant la partie : joueurs, ping, et pour l'hôte FAIRE VENIR et EXCLURE. Un « ! » rouge
   sur l'icône des journaux : la dernière partie s'est arrêtée brutalement.
@@ -464,7 +464,8 @@ Choisissez le réseau sur l'accueil : **STEAM** (le plus simple) ou **IP / VPN**
 
 - **Joueurs** : chacun voit les autres avec l'apparence choisie (haut, visage, pantalon, corpulence, chapeau, lunettes,
   cheveux — vêtements du jeu, packs de la communauté ou ses propres images), leur pseudo, qui marchent, s'accroupissent,
-  s'assoient, fument, boivent, portent, saluent, frappent, titubent, s'évanouissent ; **troisième personne** (F5).
+  s'assoient, fument, boivent, portent, saluent, frappent, titubent, s'évanouissent.
+  **F5** alterne entre première personne, vue de dos et vue de face, à pied et au volant.
 - **Un seul monde** : sauvegarde de l'hôte envoyée aux invités ; heure, météo, neige et température de l'hôte ; le temps
   n'accélère que quand **tout le monde** dort. Si quelque chose dérive : **F10 > Joueurs > Resynchroniser le monde**.
 - **Véhicules** : conducteur au volant chez tous, bruit du moteur, phares, essuie-glaces, tableau de bord ; **places
