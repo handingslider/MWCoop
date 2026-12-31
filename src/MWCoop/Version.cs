@@ -4,7 +4,7 @@
     {
         // dist/make-release.ps1 met à jour uniquement le jeu publié.
         const string Summer = "1.15.134";
-        const string Winter = "1.15.98";
+        const string Winter = "1.15.99";
 #if MSC_BUILD
         public const string Text = Summer;
 #else
