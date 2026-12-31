@@ -98,7 +98,7 @@ namespace MWCoop
                 if (sp.z <= 0.5f) continue;
                 if (bubbles) Bubble(a.Player.Id, sp, now, far > 0f && sp.z <= far);
                 if (far <= 0f || sp.z > far) continue;
-                string n = a.Player.Name;
+                string n = Roleplay.DisplayName(a.Player);
                 // Avatar Steam a gauche du pseudo (joueurs passes par Steam, ou dont le compte est connu).
                 Texture2D av = MWCoop.Net.SteamNet.Avatar(a.Player.SteamId);
                 float nh = Style.Px(26), isz = av != null ? nh - Style.Px(6) : 0f;

@@ -8,7 +8,7 @@ namespace MWCoop
     // Clavier (evenements OnGUI consommes, jamais de lecture Input en plus de F10/Echap/T) : Haut/Bas lignes,
     // Gauche/Droite valeur (ou onglet), Entree valider, Tab ou Q/E onglet. Souris : survol, clic, molette.
     // Tant qu'il est ouvert, le jeu ne recoit plus la souris ni les deplacements.
-    public static class Menu
+    public static partial class Menu
     {
         public static bool Open, ChatOpen;
         static int tab;
@@ -36,7 +36,13 @@ namespace MWCoop
             }
         }
         static bool TabHidden(int i) { return i == TabSync && Session.SoloCoop; }   // (My Summer Car : onglet des voitures ouvert le 24/10, JD ; Solo Coop : personne avec qui se comparer)
-        static int StepTab(int from, int d) { int n = tabsFr.Length, i = from; do i = (i + d + n) % n; while (TabHidden(i) && i != from); return i; }
+        static int StepTab(int from, int d)
+        {
+            int n = tabsFr.Length, i = from;
+            if (from >= n) return n + (from - n + d + RolePages) % RolePages;
+            do i = (i + d + n) % n; while (TabHidden(i) && i != from);
+            return i;
+        }
         public const int TabPlayers = 0, TabChat = 1, TabRace = 2, TabRally = 3, TabVaz = 4, TabLook = 5, TabHud = 6, TabGfx = 7, TabSync = 8;   // (Rallye : 18/10)
         public static int Tab { get { return tab; } }
         const string ChatField = "mwcoop-chat2";
@@ -64,7 +70,20 @@ namespace MWCoop
             bool inGame = PlayerSync.InGame;
             int test = Config.GetInt("Test", "TestMenu", 0);   // essais : menu ouvert sur l'onglet test-1
             if (test > 0 && inGame && !testDone && Time.timeSinceLevelLoad > 8f) { testDone = true; Open = true; tab = test - 1; }
-            if (Input.GetKeyDown(KeyCode.F10)) { Open = !Open; ChatOpen = false; WalletPanel.Open = false; CheatPanel.Open = false; MapPanel.Open = false; }
+            if (RoleMenu && (!inGame || !Session.Active)) Open = false;
+            if (!Open && RoleMenu) SetTab(previousTab);
+            if (Input.GetKeyDown(KeyCode.F10))
+            {
+                if (RoleMenu) Show(previousTab);
+                else if (Open) Hide();
+                else Show(tab);
+            }
+            else if (inGame && Session.Active && !ChatOpen && !Respawn.Choosing && !Kauppa.PanelOpen &&
+                     !DroneCam.Active && Input.GetKeyDown(Keys.Roleplay) && !Game.GlobalBool("PlayerInMenu"))
+            {
+                if (RoleMenu) Hide();
+                else if (!Open || tab != TabChat) { previousTab = tab; Show(tabsFr.Length); }
+            }
             else if (Input.GetKeyDown(KeyCode.Escape) && (Open || ChatOpen)) { Open = ChatOpen = false; }
             else if (inGame && !Open && !ChatOpen && !WalletPanel.Open && !CheatPanel.Open && !MapPanel.Open && !Kauppa.PanelOpen && Session.Active && Input.GetKeyDown(Keys.Chat))   // (touche reglable dans le lanceur)
             {
@@ -79,7 +98,9 @@ namespace MWCoop
             // WherePlayerIsLooking a chaque image, automate fige, MousePick sans camera).
             if (gameMenu == null) gameMenu = HutongGames.PlayMaker.FsmVariables.GlobalVariables.FindFsmBool("PlayerInMenu");
             bool inGameMenu = gameMenu != null && gameMenu.Value;
-            Block(inGame && !inGameMenu && (panel || DroneCam.Active), panel);   // (camera drone : joueur immobile, curseur garde par le jeu)
+            Cuffs.Tick();
+            bool restrained = inGame && Cuffs.Local;
+            Block(inGame && !inGameMenu && (panel || DroneCam.Active || restrained), panel, restrained && !panel && !DroneCam.Active);
             if (inGame && !inGameMenu) MainCameraGuard();
         }
         static HutongGames.PlayMaker.FsmBool gameMenu;
@@ -134,8 +155,15 @@ namespace MWCoop
         }
 
         // Coupe/rend la visee et les deplacements du joueur (et le verrouillage du curseur du jeu).
-        static void Block(bool on, bool freeCursor)
+        static bool movementOnly;
+        static void Block(bool on, bool freeCursor, bool onlyMove = false)
         {
+            if (movementOnly != onlyMove)
+            {
+                foreach (Behaviour b in blocked) if (b != null) b.enabled = true;
+                blocked.Clear();
+                movementOnly = onlyMove;
+            }
             if (on && blocked.Count == 0)
             {
                 GameObject p = Game.PlayerGo;
@@ -148,7 +176,7 @@ namespace MWCoop
                 {
                     string n = b.GetType().Name;
                     bool fsm = b is PlayMakerFSM && ((PlayMakerFSM)b).FsmName == "Update Cursor";
-                    if ((n.Contains("MouseLook") || n == "FPSInputController" || fsm) && b.enabled)
+                    if ((n == "FPSInputController" || !onlyMove && (n.Contains("MouseLook") || fsm)) && b.enabled)
                     {
                         b.enabled = false;
                         blocked.Add(b);
@@ -200,7 +228,13 @@ namespace MWCoop
                 if (fieldFocused) { GUIUtility.keyboardControl = 0; fieldFocused = false; }
             }
             if (testSel >= 0) { sel = testSel; testSel = -1; follow = true; }
-            typing = tab == TabChat && fieldFocused;
+            typing = (tab == TabChat || VanTab) && fieldFocused;
+            if (VanTab && typing && e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter))
+            {
+                GUIUtility.keyboardControl = 0;
+                fieldFocused = false;
+                e.Use();
+            }
             if (e.type == EventType.KeyDown && e.keyCode != KeyCode.None && Key(e.keyCode, e.shift)) e.Use();
             mouseMoved = false;
             if (e.type == EventType.Repaint)
@@ -214,7 +248,7 @@ namespace MWCoop
             Kit.Begin(k);
             try { DrawMenu(e, k); }
             finally { Kit.End(); }
-            if (testLog && e.type == EventType.Repaint) { testLog = false; Log.Info("autotest : menu onglet " + tabs[tab] + ", " + lines + " lignes"); }
+            if (testLog && e.type == EventType.Repaint) { testLog = false; Log.Info("autotest : menu onglet " + TabTitle + ", " + lines + " lignes"); }
         }
 
         // Le menu (refonte du 18/10, maquette « Menus MWCoop en jeu ») : 880 x 620 en 1080 lignes (fois la taille choisie),
@@ -232,7 +266,7 @@ namespace MWCoop
             float pad = Style.Px(22), cx0 = x + railW + pad, cwid = w - railW - 2 * pad;
             var heading = new Rect(cx0, y + Style.Px(10), cwid, Style.Px(34));
             Style.Frame(heading);
-            Style.MenuLabel(heading, tabs[tab], 22, Kit.Ink, TextAnchor.MiddleCenter);
+            Style.MenuLabel(heading, TabTitle, 22, Kit.Ink, TextAnchor.MiddleCenter);
             Style.Text(new Rect(cx0, y + Style.Px(46), cwid, Style.Px(20)), TabSub(), 13, TextAnchor.MiddleLeft, Kit.Muted, false);
             float top = y + Style.Px(78), fh = Style.Px(62);
             var view = new Rect(cx0, top, cwid, y + h - fh - Style.Px(6) - top);
@@ -288,7 +322,8 @@ namespace MWCoop
                 scroll = Mathf.Clamp(scroll, 0, Mathf.Max(0, contentH - viewH));
                 cw = view.width - Style.Px(12);
                 GUI.BeginGroup(view);
-                if (tab == TabPlayers) Players();
+                if (RoleMenu) RoleRows();
+                else if (tab == TabPlayers) Players();
                 else if (tab == TabLook) Skins();
                 else if (tab == TabChat) ChatTab();
                 else if (tab == TabSync) SyncTab();
@@ -335,12 +370,15 @@ namespace MWCoop
             }
             Kit.Hint(hx, hy, "Tab", Lang.T("onglet suivant", "next tab"));
             string close = Lang.T("fermer", "close");
-            float cwd = Style.Width("F10", 11) + Style.Px(18) + Style.Width(close, 12, false);
-            Kit.Hint(cx0 + cwid - cwd, hy, "F10", close);
+            string closeKey = RoleMenu ? Keys.Label(Keys.Roleplay) : "F10";
+            float cwd = Style.Width(closeKey, 11) + Style.Px(18) + Style.Width(close, 12, false);
+            Kit.Hint(cx0 + cwid - cwd, hy, closeKey, close);
         }
 
         static string TabSub()
         {
+            if (VanTab) return VanPaint.Model + Sep + Cuffs.T("Host controls the paint", "Peinture gérée par l’hôte", "Покраска доступна хосту");
+            if (RoleMenu) return Roleplay.Help(tab - tabsFr.Length);
             switch (tab)
             {
                 case TabPlayers:
@@ -364,6 +402,7 @@ namespace MWCoop
         // le clavier (sel < 0).
         static void DrawRail(Rect r, Event e)
         {
+            if (RoleMenu) { RoleRail(r); return; }
             float px = r.x + Style.Px(12), pw = r.width - Style.Px(24), yy = r.y + Style.Px(16);
             var heading = new Rect(px, r.y + Style.Px(10), pw, Style.Px(34));
             Style.Frame(heading);
@@ -808,6 +847,8 @@ namespace MWCoop
                 string where = !inGame ? Lang.T("Au menu du jeu", "At the game's menu") : pi.Local ? Lang.T("En partie", "In game")
                              : NewHud.Where(pi.Id, Game.PlayerGo != null ? Game.PlayerGo.transform : null);
                 if (where.Length == 0) where = Lang.T("En partie", "In game");
+                string role = Roleplay.RoleOf(pi);
+                if (inGame && role != null) where = role + Sep + where;
                 Style.Text(new Rect(tx, r.y + Style.Px(30), bx - tx, Style.Px(18)), where, 12, TextAnchor.MiddleLeft, Kit.Muted, false);
                 if (!pi.Local && pi.Peer != null)
                 {

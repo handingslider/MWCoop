@@ -640,6 +640,12 @@ namespace MWCoop
             return n;
         }
 
+        internal static Transform VanRoot()
+        {
+            Car c = Named(Game.Msc ? "HAYOSIKO" : "BACHGLOTZ");
+            return c != null && c.Body != null ? c.T : null;
+        }
+
         static Car Named(string name)
         {
             foreach (Car c in cars) if (c.Name == name || c.Key == name) return c;

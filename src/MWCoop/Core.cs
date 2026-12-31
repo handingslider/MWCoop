@@ -207,6 +207,7 @@ namespace MWCoop
             new Mod("sons des copies", CopySounds.Update),
             new Mod("interactions", Interactions.Update),
             new Mod("voitures", VehicleSync.Update),
+            new Mod("peinture du fourgon", VanPaint.Update),
             new Mod("pieces", Parts.Update),
             new Mod("objets", Props.Update),
             new Mod("sieges", Sieges.Update),
@@ -432,6 +433,7 @@ namespace MWCoop
             Garage.OnLevelLoaded();
             Home.OnLevelLoaded();
             Gestures.OnLevelLoaded();
+            VanPaint.OnLevelLoaded();
             HandTools.OnLevelLoaded();
             LogPiles.OnLevelLoaded();
             SleepingBags.OnLevelLoaded();
@@ -520,7 +522,7 @@ namespace MWCoop
                                     Radio.OnLevelLoaded,   // (22/10 : radio et lecteur CD partages)
                                     Voices.OnLevelLoaded, Particles.OnLevelLoaded, Sauna.OnLevelLoaded, NearDoors.OnLevelLoaded, CarHits.OnLevelLoaded,
                                     CarLeaks.OnLevelLoaded, Knobs.OnLevelLoaded, AssembleIcon.OnLevelLoaded,   // (22/10 : modules generiques)
-                                    Gestures.OnLevelLoaded, HandTools.OnLevelLoaded, Cooking.OnLevelLoaded, Home.OnLevelLoaded, Events.OnLevelLoaded,
+                                    Gestures.OnLevelLoaded, VanPaint.OnLevelLoaded, HandTools.OnLevelLoaded, Cooking.OnLevelLoaded, Home.OnLevelLoaded, Events.OnLevelLoaded,
                                     WorldFsms.OnLevelLoaded, GuestSlot.OnLevelLoaded, Races.OnLevelLoaded, RallyMsc.OnLevelLoaded, WiringGuard.OnLevelLoaded, WoodCarriers.OnLevelLoaded,   // (22/10 : difficulte de depart -- manquait ici, jamais appliquee sur MSC en 1.8.8 ; ronflements)
                                     // (24/10 : boutique s21, coin video, musee, sacs de couchage, casques achetes ; terrain defriche ; sauvegarde de leurs objets)
                                     Wear.OnLevelLoaded, SleepingBags.OnLevelLoaded, Kauppa.OnLevelLoaded, Clearing.OnLevelLoaded, SaveHook.OnLevelLoaded,
@@ -541,7 +543,7 @@ namespace MWCoop
             "joueurs", "sauvegarde", "vue (troisieme personne)", "camera drone", "sortie", "tenues", "trace", "deroule", "ecran d'attente", "export carte", "export places", "cartes",
             // Voitures (19/10) : SATSUMA, GIFU, KEKMET, HAYOSIKO, FERNDALE, RCO_RUSCKO12, JONNEZ ES, FLATBED (CarDynamics a la racine,
             // comme dans MWC) et BOAT (VehicleSync.IsModVehicle) ; memes automates que MWC (PlayerTrigger, Starter, Use des portieres).
-            "voitures", "portieres", "tableaux de bord", "passagers", "sommeil", "lit des parents", "difficulte",
+            "voitures", "peinture du fourgon", "portieres", "tableaux de bord", "passagers", "sommeil", "lit des parents", "difficulte",
             "ordinateur partage",   // (12/11 : un seul utilisateur, ecran vu des autres -- PcShare.cs)
             "suski",   // (11/11 : pantin de Suski, accident de la KYLAJANI -- Suski.cs, My Summer Car seulement)
             "radio",   // (22/10 : canaux RadioChannels et lecteur CDPlayer de la SATSUMA, memes automates que MWC)

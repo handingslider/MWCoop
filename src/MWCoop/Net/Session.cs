@@ -14,6 +14,8 @@ namespace MWCoop.Net
         public PlayerState State;      // dernier etat recu
         public ulong SteamId;          // compte Steam (0 : inconnu) : avatar a cote du pseudo
         public float StateTime;
+        internal int CuffedBy = -1;
+        internal float CuffedUntil, CuffCooldown, NextCuffRequest;
     }
 
     public struct PlayerState
@@ -304,6 +306,7 @@ namespace MWCoop.Net
             // Tables numero -> cle recues (Particles, CopySounds) oubliees : le prochain hote (ou le meme, revenu) renvoie
             // les siennes ; gardees, un numero pouvait designer un autre son ou emetteur (relecture du 15/10, 3.1).
             KeyTable.ClearReceived();
+            Cuffs.Reset();
             if (reason.StartsWith("exclu"))   // exclu par l'hote (Admin.Kick) : pas de nouvel essai tout seul
             {
                 Log.Warn("exclu par l'hote");
@@ -385,6 +388,8 @@ namespace MWCoop.Net
                     case Msg.Garage: Garage.OnMessage(from, r); break;
                     case Msg.Home: Home.OnMessage(from, r); break;
                     case Msg.Gesture: Gestures.OnMessage(from, r); break;
+                    case Msg.Cuffs: if (IsHost || from == hostPeer) Cuffs.Receive(from, r); break;
+                    case Msg.VanPaint: if (!IsHost && from == hostPeer) VanPaint.Receive(r); break;
                     case Msg.Thrown: Drinks.OnMessage(from, r); break;
                     case Msg.Stock: Stock.OnMessage(from, r); break;
                     case Msg.Npc: Npcs.OnMessage(from, r); break;

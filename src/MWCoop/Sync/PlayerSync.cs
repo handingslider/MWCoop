@@ -317,6 +317,8 @@ namespace MWCoop
         {
             if (!Session.IsHost || p == null) return 0;
             int k = 0;
+            Cuffs.Snapshot(p);
+            VanPaint.Snapshot(p);
             Interactions.ScheduleSnapshot(p); k++;   // portes, interrupteurs, robinets... : booleens des automates suivis (12 s)
             Settings.ScheduleSnapshot(p); k++;       // reglages des pieces : carbu, allumage, calage, parallelisme... (passe Satsuma 27/10 ; 20 s)
             Fluids.ScheduleSnapshot(p); k++;         // niveaux de tous les liquides (20 s)

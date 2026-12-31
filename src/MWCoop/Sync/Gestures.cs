@@ -36,6 +36,7 @@ namespace MWCoop
         public class Remote
         {
             public int Bits;
+            public string BaseName, RoleName, Caption;
             public float Drunk, LeanSide, LeanFwd;   // ivresse (PlayerDrunk), penche (degres : droite +, avant +)
             public Vector3 Held; public float HeldSize;   // objet tenu : repere camera (m), plus grande largeur (m)
             public Vector3 Seat; public float SeatYaw;   // assis : sol sous le siege (x, sol, z), sens du siege
@@ -77,6 +78,8 @@ namespace MWCoop
             middleFinger = fist = watch = push = fluid = null;
             fingerAnim = fistAnim = null;
             functions = crouch = hand = passOut = knockOut = pissFsm = null;
+            Roleplay.Reset();
+            Cuffs.Reset();
             found = false; nextFind = 0; sBits = -1; bits = 0; testHeld = false;
             passOutWas = null;
             seatTrigger = null; triggers.Clear(); nextTriggerScan = 0;
@@ -282,7 +285,8 @@ namespace MWCoop
                 }
             }
             else seatTrigger = null;
-            bits = b;
+            Roleplay.CheckPosture(b);
+            bits = b | Roleplay.Bits;
         }
 
         // ---------------------------------------------------------------- sieges
@@ -430,9 +434,10 @@ namespace MWCoop
 
         static NetWriter StateMsg(int who, int b, int dq, int sq, int fq, Vector3 held, float size, Vector3 seat, float yaw)
         {
-            var w = new NetWriter(Msg.Gesture).U8(who).U8(0).U16(b).U8(dq).U8(sq + 128).U8(fq + 128);
+            var w = new NetWriter(Msg.Gesture).U8(who).U8(0).U16(b & 0xffff).U8(dq).U8(sq + 128).U8(fq + 128);
             if ((b & G_Held) != 0) w.Vec(held).U8(Mathf.Clamp(Mathf.RoundToInt(size * 100f), 0, 255));
             if ((b & G_Seat) != 0) w.Vec(seat).F32(yaw);
+            if (Roleplay.PostureOf(b) != Roleplay.Posture.Standing) w.U8(b >> 16);
             return w;
         }
 
@@ -513,6 +518,12 @@ namespace MWCoop
             Vector3 held = Vector3.zero, seat = Vector3.zero; float size = 0f, yaw = 0f;
             if ((b & G_Held) != 0) { held = r.Vec(); size = r.U8() / 100f; }
             if ((b & G_Seat) != 0) { seat = r.Vec(); yaw = r.F32(); }
+            if (r.More)
+            {
+                int pose = r.U8();
+                if (pose > (int)Roleplay.Posture.Lying || r.More) return;
+                b |= pose << 16;
+            }
             if (Session.IsHost) Session.Broadcast(StateMsg(who, b, dq, sq, fq, held, size, seat, yaw), true, who);
             if (Logging && b != g.Bits) Log.Info("autotest : gestes : recu de #" + who + " : " + Names(b) + ", ivresse " + (dq / 50f).ToString("F2") + ", penche " + sq + "/" + fq);
             g.Bits = b; g.Drunk = dq / 50f; g.LeanSide = sq; g.LeanFwd = fq;

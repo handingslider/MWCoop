@@ -7,6 +7,7 @@ namespace MWCoop
     public static class Keys
     {
         public static KeyCode Chat { get { return Get("Tchat", KeyCode.T); } }
+        public static KeyCode Roleplay { get { return Get("Roleplay", KeyCode.F4); } }
         public static KeyCode Wallet { get { return Get("PorteMonnaie", KeyCode.N); } }
         public static KeyCode Voice { get { return Get("Vocal", KeyCode.V); } }
         public static KeyCode VoiceMute { get { return Get("VocalMuet", KeyCode.F6); } }   // (activation par la voix : muet / parle)

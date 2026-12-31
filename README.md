@@ -235,6 +235,17 @@ Pick the network on the home page: **STEAM** (easiest) or **IP / VPN**.
 - **Saves**: the *Saves* page keeps several games, one per group of friends; the host picks which one to play. **A
   guest's own save is never touched**: guests play in a separate profile, and a copy of the host's game is kept for
   them ("At <host>").
+- **F4** opens Roleplay in co-op. Use **Tab** or click Animations, Roles or Items. Gestures last six seconds.
+  **Kneel** and **Lie down** stay active until you move or choose **Stop**. Start on foot with empty hands.
+  Junior pit biker outfits keep your own headwear. Only the game's equipped helmet is shown.
+  In Roles, choose a name tag or wear a ТЦК uniform, the Offnik tracksuit or a junior pit biker outfit.
+  Use **F5** to check your outfit. Restore outfit returns to the clothes you wore before switching.
+  In Van, the host can paint the Hayosiko (MSC) or Bachglotz (MWC) and add a line of up to 24 characters
+  to both sides. Pick two colours, type the text and click Apply. Restore original removes the decoration.
+  The paint lasts for the current session. Handheld props replace the current gesture.
+  Under Items, select a player within 2 m on foot to apply or remove handcuffs. They stop walking for up to
+  30 seconds. Open the roleplay menu to release yourself. You have 10 seconds before you can be cuffed again.
+  Change the shortcut with `Roleplay=F4` under `[Touches]` in `mwcoop.ini`.
 - **In game**: **F10** co-op menu, **T** chat, **V** voice (held), **N** wallet, **M** map, **F7** cheats (if the host
   allows them), **F5** cycles views, **F8** drone camera, **Esc** closes. Every key can be changed in *Settings > Keys*.
 - The launcher can stay open while you play: players, ping, and for the host BRING HERE and KICK. A red "!" on the
@@ -454,6 +465,19 @@ Choisissez le réseau sur l'accueil : **STEAM** (le plus simple) ou **IP / VPN**
 - **Sauvegardes** : la page *Sauvegardes* garde plusieurs parties, une par groupe d'amis ; l'hôte choisit laquelle jouer.
   **La sauvegarde d'un invité n'est jamais touchée** : il joue dans un profil à part, et une copie de la partie de l'hôte
   lui est gardée (« Chez <hôte> »).
+- **F4** ouvre le menu de jeu de rôle en coop. **Tab** ou un clic passe entre Animations, Rôles et Objets.
+  À pied, à l’arrêt et les mains libres, choisissez **Se mettre à genoux** ou **S’allonger**.
+  Marchez ou sélectionnez **Arrêter** pour vous relever. Les pilotes juniors gardent leur coiffure et
+  ne portent un casque que si le joueur en met un dans le jeu.
+  Les gestes durent six secondes. Le rôle apparaît à côté du pseudo. Dans Rôles, essayez les tenues ТЦК,
+  le survêtement Offnik ou les tenues des pilotes juniors de pit bike. **F5** permet de voir sa tenue.
+  Dans Fourgon, l’hôte peut peindre le Hayosiko (MSC) ou la Bachglotz (MWC) et ajouter une ligne de
+  24 caractères maximum sur les deux côtés. Choisissez les couleurs, saisissez le texte et cliquez sur Appliquer.
+  La décoration dure le temps de la partie. Peinture d’origine permet de l’enlever.
+  Dans Objets, choisissez un joueur à pied à moins de 2 m pour lui mettre ou retirer les menottes. Elles bloquent
+  la marche pendant 30 secondes maximum. Ouvrez le menu pour vous libérer. Vous avez alors 10 secondes de répit.
+  Pour changer la touche, réglez `Roleplay=F4` dans
+  la section `[Touches]` de `mwcoop.ini`.
 - **En jeu** : **F10** menu coop, **T** tchat, **V** vocal (touche tenue), **N** porte-monnaie, **M** carte, **F7** triches
   (si l'hôte les autorise), **F5** change de vue, **F8** caméra drone, **Échap** ferme. Toutes les touches se changent
   dans *Réglages > Touches*.

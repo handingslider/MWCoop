@@ -152,6 +152,8 @@ namespace MWCoop.Net
         Talk = 54,        // vocal de proximite : paquet de voix compresse par Steam (Voice) ; l'hote relaie
         Knob = 52,        // commande tenue d'un vehicule (starter, frein a main) : valeur de celui qui la tient (Knobs)
         Loading = 55,
+        Cuffs = 57,       // jeu de rôle : demande à l'hôte, état validé par l'hôte
+        VanPaint = 58,    // décoration du fourgon de l'hôte
         Suski = 56,       // canal « monde » generique (nom historique) : sortes 0-3 Suski (pantin, etat, prise, note) ; 10-12 ordinateur partage
                           // (PcShare : utilisateur, proprietaire, image). Un mod de la meme NetVersion qui ne connait pas une sorte l'ignore.
         MondeGenerique = 56,   // (meme valeur : a utiliser pour tout nouveau module qui passe par ce canal)     // hote -> invites : il va charger un niveau, son silence est a tolerer N s (U8) (Session.AnnounceLoading)

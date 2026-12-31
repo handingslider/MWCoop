@@ -22,7 +22,7 @@ namespace MWCoop
     //    coup, doigt, pouce, montre, pousser, uriner, objet tenu), buste penche (touche de penche, ivresse qui
     //    balance), corps a terre (evanoui, assomme), assis sur le siege envoye (chaise, canape, banc), jet copie de
     //    celui du joueur local.
-    public class Avatar
+    public partial class Avatar
     {
         static GameObject template;          // copie inactive, sans logique (corps du premier marcheur)
         static string defaultBody = "";      // sa cle de corps (Looks.BodyKey)
@@ -70,7 +70,7 @@ namespace MWCoop
         bool passenger;                      // assis a une place passager (pose assise, pas de volant)
         float seatCrouch = -1f;              // place debout a demi plie (cabine du tracteur) : profondeur de la pose accroupie imposee
         string carName;
-        float armWR, armWL, crouchW, crouchDepth;
+        float armWR, armWL, crouchW, crouchDepth, kneelW;
         bool crouching;
         // Gestes (Gestures) : a terre (evanoui, assomme), penche et ivresse affiches, poids des bras vers leur cible,
         // assis sur un siege du jeu (bassin mesure dans la pose assise, repere avatar), jet.
@@ -285,6 +285,7 @@ namespace MWCoop
         public static Material FindMaterial(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
+            if (name.StartsWith("rp_", System.StringComparison.Ordinal)) return Uniforms.Find(name);
             if (materials == null)
             {
                 materials = new Dictionary<string, Material>();
@@ -733,14 +734,17 @@ namespace MWCoop
             Vector3 footR = ar != null ? r.InverseTransformPoint(ar.position) : Vector3.zero;
             Vector3 p0 = r.InverseTransformPoint(pelvis.position);
             Vector3 squat = p0 + new Vector3(0f, -0.50f * a, -0.16f * a);
-            Vector3 kneel = new Vector3(p0.x, 0.50f, p0.z - 0.02f);
+            // En pose droite, poser les genoux au sol et relever les talons pour dégager les orteils.
+            Vector3 kneel = new Vector3(p0.x, 0.50f - 0.09f * kneelW, p0.z - 0.02f);
+            float ankleY = 0.1f + .05f * kneelW;
             Vector3 pT = Vector3.Lerp(squat, kneel, b);
             // Les jambes ne sont pas des enfants du bassin dans ce squelette : c'est tout le squelette qui
             // descend (il est remis a sa place de repos a chaque image), l'IK replie ensuite les jambes.
             anim.transform.position += r.TransformVector(pT - p0);
-            if (al != null) Leg("thig_left", "knee_left", "ankle_left", r.TransformPoint(Vector3.Lerp(footL, new Vector3(footL.x, 0.1f, pT.z - 0.42f), b)));
-            if (ar != null) Leg("thig_right", "knee_right", "ankle_right", r.TransformPoint(Vector3.Lerp(footR, new Vector3(footR.x, 0.1f, pT.z - 0.42f), b)));
-            float lean = 20f * a + 58f * b;
+            if (al != null) Leg("thig_left", "knee_left", "ankle_left", r.TransformPoint(Vector3.Lerp(footL, new Vector3(footL.x, ankleY, pT.z - 0.42f), b)));
+            if (ar != null) Leg("thig_right", "knee_right", "ankle_right", r.TransformPoint(Vector3.Lerp(footR, new Vector3(footR.x, ankleY, pT.z - 0.42f), b)));
+            // Pose de jeu de rôle : mêmes appuis au sol, le buste reste droit.
+            float lean = Mathf.Lerp(20f * a + 58f * b, 5f, kneelW);
             Turn(Bone("spine_middle"), 0f, lean * 0.55f);
             Turn(Bone("spine_upper"), 0f, lean * 0.45f);
             Turn(Bone("HeadPivot") ?? headBone, 0f, -lean * 0.85f);
@@ -774,7 +778,7 @@ namespace MWCoop
 
         public void LatePose()
         {
-            if (anim == null || bones == null || Root == null || ragdoll) return;
+            if (anim == null || bones == null || Root == null || ragdoll) { HideProp(); return; }
             if (noLateAnchor < 0) noLateAnchor = Config.GetInt("Test", "SansAncrageFin", 0);   // (essais : comme avant)
             if (riding && vehicleT != null && noLateAnchor == 0)
             {
@@ -808,8 +812,11 @@ namespace MWCoop
             }
             FixFacing();
             Helmet((Player.State.Flags & PlayerSync.F_Helmet) != 0);
+            propWanted = false;
             Pose();
+            if (!propWanted) HideProp();
             if (deadSeated) SlumpPose();
+            RiderGear();
             PlaceCigarette();
             ColdBreath((Player.State.Flags & PlayerSync.F_Breath) != 0);
             PlaceDrink();
@@ -1066,7 +1073,8 @@ namespace MWCoop
             if (chair && sitting && !crouching && !sitClipLegs && Config.GetInt("Test", "AssisJambes", 1) != 0) ChairLegs();
             // Accroupi (deux niveaux, comme le jeu) : voir Crouch.
             crouchW = Mathf.MoveTowards(crouchW, crouchDepth, Time.deltaTime * 3f);
-            if (crouchW > 0.001f) Crouch(crouchW);
+            float depth = Mathf.Max(crouchW, kneelW);
+            if (depth > 0.001f) Crouch(depth);
             // Buste et tete suivent le regard : penche en avant en regardant en bas, en arriere en haut.
             // (moins courbe qu'avant : en regardant tout en bas -- telephone, portefeuille --, l'avatar saluait jusqu'a la
             // ceinture et sa tete disparaissait sous sa casquette vue d'en haut : capture de Menor, 18/10)
@@ -1092,6 +1100,11 @@ namespace MWCoop
                 if (armWL < 0.999f && gestL.Length == 0 && (f & PlayerSync.F_Smoke) == 0) ArmDown("shoulder_left", "hand_left", -1f, sw * (1f - armWL));
             }
             GesturePose(st, f, g);
+            if (Cuffs.Active(Player) && !inCar && !deadSeated) CuffPose();
+            else if (g != null && !inCar && !deadSeated && ToolW <= 0.001f &&
+                (f & (PlayerSync.F_Drink | PlayerSync.F_Carry | PlayerSync.F_Smoke)) == 0 &&
+                (g.Bits & (Gestures.G_Down | Gestures.G_Held | Gestures.G_Piss | Gestures.G_Push)) == 0)
+                RolePose(Roleplay.ActionOf(g.Bits));
         }
 
         // ---------------------------------------------------------------- gestes (Gestures)
@@ -1876,7 +1889,11 @@ namespace MWCoop
                 if (hi < 0) return false;
                 Transform hpB = Bone("HeadPivot"); int hi2 = hpB != null ? System.Array.IndexOf(body.bones, hpB) : -1;
                 var baked = new Mesh();
-                body.BakeMesh(baked);
+                // BakeMesh tient déjà compte de l'échelle du parent. Mesurer à taille normale
+                // pour ne pas décaler le casque des pilotes juniors par rapport à l'os.
+                Vector3 savedScale = Root.transform.localScale;
+                try { Root.transform.localScale = Vector3.one; body.BakeMesh(baked); }
+                finally { Root.transform.localScale = savedScale; }
                 Vector3[] v = baked.vertices;
                 BoneWeight[] w = body.sharedMesh.boneWeights;
                 Transform r = Root.transform, bt = body.transform;
@@ -2302,7 +2319,13 @@ namespace MWCoop
             }
             else sitMeasured = false;
             // A terre (evanoui, assomme) : le corps tombe en arriere, pivot aux pieds, et reste allonge sur le dos.
-            lieW = sleep ? 1f : Mathf.MoveTowards(lieW, down && !inCar ? 1f : 0f, Time.deltaTime * (down ? 1.2f : 2f));
+            Roleplay.Posture posture = !inCar && !down && !chair && !Cuffs.Active(pi) && g != null && Roleplay.CanPose(st)
+                ? Roleplay.PostureOf(g.Bits) : Roleplay.Posture.Standing;
+            bool lie = posture == Roleplay.Posture.Lying;
+            bool kneel = posture == Roleplay.Posture.Kneeling;
+            kneelW = inCar || sleep || down || chair ? 0f :
+                Mathf.MoveTowards(kneelW, kneel && lieW < .01f ? 1f : 0f, Time.deltaTime * 2f);
+            lieW = sleep ? 1f : Mathf.MoveTowards(lieW, (down || lie && kneelW < .01f) && !inCar ? 1f : 0f, Time.deltaTime * (down || lie ? 1.2f : 2f));
             if (lieW > 0.001f && !inCar)
             {
                 Root.transform.rotation = Root.transform.rotation * Quaternion.Euler(-90f * Mathf.SmoothStep(0f, 1f, lieW), 0f, 0f);
@@ -2317,7 +2340,8 @@ namespace MWCoop
             crouchDepth = !crouch ? 0f : st.Height > 1.45f ? 0.5f : Mathf.Clamp01((1.4f - st.Height) / 1.1f);
             if (seatCrouch >= 0f && crouch) crouchDepth = seatCrouch;   // (place debout de la cabine du tracteur)
             sitting = sit || crouch;
-            Root.transform.localScale = Vector3.one;
+            // Taille visuelle uniquement, les poses ancrées au véhicule gardent leurs dimensions.
+            Root.transform.localScale = Vector3.one * (junior && !inCar && !sit && !sleep && !down ? .81f : 1f);
             // Dans un vehicule : la place dans la voiture, reposee en fin d'image (LatePose) sur la voiture deja deplacee.
             riding = inCar && vehicleT != null;
             if (riding) { rideLocalPos = vehicleT.InverseTransformPoint(Root.transform.position); rideLocalRot = Quaternion.Inverse(vehicleT.rotation) * Root.transform.rotation; }
@@ -2651,6 +2675,8 @@ namespace MWCoop
         void ApplyMaterial()
         {
             Looks.Look look = Looks.Parse(skin);
+            int outfit = Uniforms.Identify(look.Shirt);
+            junior = outfit == Uniforms.Rider17 || outfit == Uniforms.Rider27;
             Material m = FindMaterial(look.Shirt) ?? baseMat ?? body.sharedMaterial;
             baseMat = m;
             if (clothMat != null) { Object.Destroy(clothMat); clothMat = null; }
