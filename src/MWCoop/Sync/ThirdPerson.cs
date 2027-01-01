@@ -18,7 +18,6 @@ namespace MWCoop
         static View view;
         public static bool Active { get { return view != View.First; } }
         static Avatar me;
-        static string meSkin;
         static bool meWarned;
         static Camera cam, handCam;
         static bool handCamWas; static int? handMaskWas;
@@ -94,7 +93,7 @@ namespace MWCoop
             if (handCam != null) HandMask(Active);
             PlayerInfo pi = Session.Me;
             if (pi == null) return;
-            if (me != null && (me.Root == null || meSkin != pi.Skin && me.Body != Looks.Parse(pi.Skin).Body)) { me.Destroy(); me = null; }
+            if (me != null && (me.Root == null || !me.MatchesBody(pi.Skin))) { me.Destroy(); me = null; }
             if (me == null)
             {
                 // (un avatar qui ne se construit pas : pas de vue a la troisieme personne cette fois, un avertissement -- relecture [MWC], 08/11)
@@ -105,7 +104,6 @@ namespace MWCoop
                     catch (System.Exception e) { me = null; if (!meWarned) { meWarned = true; Log.Warn("vue (troisieme personne) : mon avatar n'a pas pu etre construit (" + e.GetType().Name + " : " + e.Message + ")"); } return; }
                 }
                 if (me == null) return;
-                meSkin = pi.Skin;
             }
             pi.State = PlayerSync.BuildLocal();
             pi.StateTime = Time.realtimeSinceStartup;

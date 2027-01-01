@@ -91,6 +91,7 @@ namespace MWCoop
             float far = Gfx.Get("Pseudos", 120);
             bool bubbles = HudSettings.On("BullesTchat");
             if (cam == null || (far <= 0f && !bubbles)) return;
+            Staging.Labels(cam, far);
             foreach (Avatar a in PlayerSync.Avatars)
             {
                 if (a.Root == null) continue;

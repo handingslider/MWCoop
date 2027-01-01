@@ -8,7 +8,7 @@ namespace MWCoop
         static Font font;
         const int Size = 64;
 
-        static byte[] Raster(string text, out int width)
+        internal static byte[] Raster(string text, out int width)
         {
             if (font == null) font = Font.CreateDynamicFontFromOSFont("Arial", Size);
             font.RequestCharactersInTexture(text, Size, FontStyle.Bold);

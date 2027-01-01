@@ -235,11 +235,16 @@ Pick the network on the home page: **STEAM** (easiest) or **IP / VPN**.
 - **Saves**: the *Saves* page keeps several games, one per group of friends; the host picks which one to play. **A
   guest's own save is never touched**: guests play in a separate profile, and a copy of the host's game is kept for
   them ("At <host>").
-- **F4** opens Roleplay in co-op. Use **Tab** or click Animations, Roles or Items. Gestures last six seconds.
+- **F4** opens Roleplay in co-op. Switch tabs with **Tab** or a click. Gestures last six seconds.
   **Kneel** and **Lie down** stay active until you move or choose **Stop**. Start on foot with empty hands.
-  Junior pit biker outfits keep your own headwear. Only the game's equipped helmet is shown.
-  In Roles, choose a name tag or wear a ТЦК uniform, the Offnik tracksuit or a junior pit biker outfit.
-  Use **F5** to check your outfit. Restore outfit returns to the clothes you wore before switching.
+  In **Roles**, choosing a profession sets your name tag and outfit. **No role** restores your clothes.
+  You can also wear a ТЦК uniform, the Offnik tracksuit or a junior pit biker outfit. Check your look with **F5**.
+  In **NPCs**, the host can place up to 12 characters for the session. Select a slot, choose **Place in front of me**,
+  then pick a role and adjust the outfit, position and rotation. **Reset role outfit** undoes clothing edits.
+  **Take control** follows the NPC: move with the drone keys (WASD by default), turn with the mouse and hold Shift
+  to move faster. **F8** returns to your character and leaves the NPC in place.
+  In **Cameras**, save up to 12 private views for the session, adjust position and tilt, then choose **Watch**.
+  Press **F8** to leave. Both camera modes require the drone camera to be enabled and respect its range.
   In Van, the host can paint the Hayosiko (MSC) or Bachglotz (MWC) and add a line of up to 24 characters
   to both sides. Pick two colours, type the text and click Apply. Restore original removes the decoration.
   The paint lasts for the current session. Handheld props replace the current gesture.
@@ -465,12 +470,17 @@ Choisissez le réseau sur l'accueil : **STEAM** (le plus simple) ou **IP / VPN**
 - **Sauvegardes** : la page *Sauvegardes* garde plusieurs parties, une par groupe d'amis ; l'hôte choisit laquelle jouer.
   **La sauvegarde d'un invité n'est jamais touchée** : il joue dans un profil à part, et une copie de la partie de l'hôte
   lui est gardée (« Chez <hôte> »).
-- **F4** ouvre le menu de jeu de rôle en coop. **Tab** ou un clic passe entre Animations, Rôles et Objets.
+- **F4** ouvre le menu de jeu de rôle en coop. Changez d’onglet avec **Tab** ou un clic. Les gestes durent six secondes.
   À pied, à l’arrêt et les mains libres, choisissez **Se mettre à genoux** ou **S’allonger**.
-  Marchez ou sélectionnez **Arrêter** pour vous relever. Les pilotes juniors gardent leur coiffure et
-  ne portent un casque que si le joueur en met un dans le jeu.
-  Les gestes durent six secondes. Le rôle apparaît à côté du pseudo. Dans Rôles, essayez les tenues ТЦК,
-  le survêtement Offnik ou les tenues des pilotes juniors de pit bike. **F5** permet de voir sa tenue.
+  Marchez ou sélectionnez **Arrêter** pour vous relever. Dans **Rôles**, le métier choisi apparaît à côté du pseudo
+  et change la tenue. **Sans rôle** remet vos vêtements. Vous pouvez aussi porter une tenue ТЦК, le survêtement
+  Offnik ou une tenue de pilote junior de pit bike. **F5** permet de voir sa tenue.
+  Dans **Figurants**, l’hôte peut placer jusqu’à 12 personnages pour la partie. Choisissez un numéro, puis **Placer
+  devant moi**. Réglez le rôle, la tenue, la position et l’orientation. **Rétablir la tenue du rôle** annule les retouches.
+  **Prendre le contrôle** suit le figurant : déplacez-le avec les touches du drone, tournez avec la souris et maintenez
+  Maj pour accélérer. **F8** rend la main au joueur et laisse le figurant sur place.
+  Dans **Caméras**, enregistrez jusqu’à 12 vues privées pour la partie, réglez la position et l’inclinaison puis
+  choisissez **Regarder**. **F8** ferme la vue. Les deux modes nécessitent la caméra drone et respectent sa portée.
   Dans Fourgon, l’hôte peut peindre le Hayosiko (MSC) ou la Bachglotz (MWC) et ajouter une ligne de
   24 caractères maximum sur les deux côtés. Choisissez les couleurs, saisissez le texte et cliquez sur Appliquer.
   La décoration dure le temps de la partie. Peinture d’origine permet de l’enlever.

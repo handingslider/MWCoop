@@ -8,6 +8,9 @@ namespace MWCoop
         // Accessoires purement visuels, enfants de l'avatar. Aucun objet du monde à répliquer.
         GameObject[] props;
         GameObject visibleProp;
+        Texture2D cardTexture;
+        string cardName, cardSkin;
+        int cardGeneration;
         bool propWanted;
         float roleWeight;
         Transform cuffLeft, cuffRight, chain;
@@ -93,7 +96,7 @@ namespace MWCoop
             if (action < Act.Card) return;
             int index = (int)action - (int)Act.Card;
             if (props == null) props = new GameObject[4];
-            if (props[index] == null) props[index] = MakeProp(action);
+            if (props[index] == null) props[index] = RoleplayItems.Create(action, Root.transform, hand.gameObject.layer);
             if (visibleProp != props[index])
             {
                 HideProp();
@@ -101,7 +104,18 @@ namespace MWCoop
                 visibleProp.SetActive(true);
             }
             propWanted = true;
-            visibleProp.transform.position = hand.position + z * 0.055f;
+            if (action == Act.Card && (cardTexture == null || cardName != Player.Name || cardSkin != skin || cardGeneration != faceGen))
+            {
+                if (cardTexture != null) Object.Destroy(cardTexture);
+                cardName = Player.Name;
+                cardSkin = skin;
+                cardGeneration = faceGen;
+                cardTexture = RoleplayItems.Licence(Player, Body, visibleProp.GetComponent<MeshRenderer>());
+            }
+            // Le poignet n'est pas le centre de la paume, surtout quand la main remonte vers la bouche.
+            Transform finger = Bone("fingers_right");
+            Vector3 grip = finger != null ? Vector3.Lerp(hand.position, finger.position, .82f) : hand.position + z * .055f;
+            visibleProp.transform.position = grip + z * (action == Act.Card ? .035f : .01f);
             visibleProp.transform.rotation = root.rotation;
         }
 
@@ -118,40 +132,6 @@ namespace MWCoop
             var block = new MaterialPropertyBlock();
             block.SetColor("_Color", color);
             part.GetComponent<Renderer>().SetPropertyBlock(block);
-        }
-
-        GameObject MakeProp(Act action)
-        {
-            var obj = new GameObject("RP " + action);
-            Transform p = obj.transform;
-            p.SetParent(Root.transform, false);
-            Color red = new Color(0.85f, 0.06f, 0.04f), ink = new Color(0.08f, 0.1f, 0.14f);
-            switch (action)
-            {
-                case Act.Card:
-                    Part(p, Color.white, 0, .055f, 0, .15f, .095f, .006f);
-                    Part(p, Color.blue, 0, .09f, .004f, .15f, .02f, .003f);
-                    Part(p, ink, .04f, .043f, .004f, .04f, .05f, .003f);
-                    for (int i = 0; i < 3; i++) Part(p, ink, -.025f, .06f - i * .014f, .004f, .07f, .005f, .003f);
-                    break;
-                case Act.Radio:
-                    Part(p, ink, 0, .04f, 0, .07f, .16f, .045f);
-                    Part(p, ink, .024f, .19f, 0, .01f, .15f, .01f);
-                    Part(p, Color.green, 0, .086f, .023f, .05f, .025f, .003f);
-                    break;
-                case Act.Kit:
-                    Part(p, ink, 0, -.03f, 0, .11f, .08f, .025f);
-                    Part(p, red, 0, -.15f, 0, .29f, .2f, .12f);
-                    Part(p, Color.white, 0, -.15f, .061f, .13f, .04f, .004f);
-                    Part(p, Color.white, 0, -.15f, .061f, .04f, .13f, .004f);
-                    break;
-                case Act.Sign:
-                    Part(p, ink, 0, .08f, 0, .025f, .36f, .025f);
-                    Part(p, red, 0, .31f, 0, .28f, .28f, .025f);
-                    Part(p, Color.white, 0, .31f, .014f, .21f, .05f, .005f);
-                    break;
-            }
-            return obj;
         }
     }
 }

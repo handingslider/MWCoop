@@ -39,6 +39,7 @@ namespace MWCoop
         public static void OnLevelLoaded()
         {
             if (Active) Exit(false);
+            Staging.Reset();
             cam = null; handCam = null; guiCam = null;
             foreach (Remote r in remotes.Values) r.Destroy();
             remotes.Clear();
@@ -75,6 +76,12 @@ namespace MWCoop
             }
             if (!Active) return;
             if (cam == null) { Exit(false); return; }
+            if (fixedView)
+            {
+                if (controlled >= 0) FollowActor(!Busy);
+                else if (Vector3.Distance(pos, ThirdPerson.EyePosition) > Range) Exit(true);
+                return;
+            }
             if (!Busy) Fly();
             if (flashLight != null && Time.realtimeSinceStartup > flashUntil) { Object.Destroy(flashLight.gameObject); flashLight = null; }
             float now = Time.realtimeSinceStartup;
@@ -85,6 +92,80 @@ namespace MWCoop
             }
         }
         static bool testDone;
+
+        static bool fixedView;
+        static int controlled = -1;
+        static bool actorMoved;
+        static float settle;
+        internal static bool Control(int index)
+        {
+            if (!Session.IsHost || Cuffs.Local || Replay.Depth != 0 || index < 0 || index >= Staging.Actors.Length) return false;
+            var a = Staging.Actors[index];
+            if (a == null || !Watch(a.Pos, a.Yaw, 14)) return false;
+            controlled = index;
+            FollowActor(false);
+            return true;
+        }
+
+        static void FollowActor(bool input)
+        {
+            var a = Staging.Actors[controlled];
+            Vector3 eye = ThirdPerson.EyePosition;
+            if (a == null || !Session.IsHost || Cuffs.Local || Vector3.Distance(a.Pos, eye) > Range)
+            { Exit(true); return; }
+            float now = Time.realtimeSinceStartup;
+            Vector3 start = a.Pos;
+            float oldYaw = a.Yaw;
+            if (input && Replay.Depth == 0)
+            {
+                float sens = Config.GetFloat("Coop", "DroneSouris", 2f);
+                a.Yaw = yaw = Mathf.Repeat(yaw + Input.GetAxis("Mouse X") * sens, 360);
+                pitch = Mathf.Clamp(pitch - Input.GetAxis("Mouse Y") * sens, -25, 65);
+                Vector3 dir = new Vector3((Input.GetKey(Keys.DroneRight) ? 1 : 0) - (Input.GetKey(Keys.DroneLeft) ? 1 : 0), 0,
+                    (Input.GetKey(Keys.DroneForward) ? 1 : 0) - (Input.GetKey(Keys.DroneBack) ? 1 : 0));
+                if (dir.sqrMagnitude > 0)
+                {
+                    float step = Mathf.Min(.05f, Time.deltaTime) * (Input.GetKey(Keys.DroneFast) ? 4 : 1.7f);
+                    WalkActor(a, Quaternion.Euler(0,yaw,0) * dir.normalized, step, eye);
+                }
+            }
+            if (start != a.Pos || oldYaw != a.Yaw)
+            {
+                if (start != a.Pos) a.WalkUntil = now + .15f;
+                actorMoved = true; settle = now + .16f;
+                Staging.Motion(controlled);
+            }
+            else if (actorMoved && now >= settle) { Staging.Changed(controlled); actorMoved = false; }
+            Vector3 target = a.Pos + Vector3.up * 1.35f;
+            Vector3 back = Quaternion.Euler(pitch, yaw, 0) * Vector3.back;
+            float distance = 3.2f;
+            foreach (RaycastHit hit in Physics.SphereCastAll(target, .15f, back, distance))
+                if (!hit.collider.isTrigger && !Game.UnderPlayer(hit.collider.transform)) distance = Mathf.Min(distance, Mathf.Max(.2f, hit.distance - .05f));
+            pos = target + back * distance;
+        }
+
+        internal static void WalkActor(Staging.Slot a, Vector3 dir, float step, Vector3 eye)
+        {
+            foreach (RaycastHit hit in Physics.CapsuleCastAll(a.Pos + Vector3.up * .62f, a.Pos + Vector3.up * 1.5f, .24f, dir, step))
+                if (!hit.collider.isTrigger) return;
+            Vector3 dest = a.Pos + dir * step;
+            float nearest = 2;
+            foreach (RaycastHit hit in Physics.RaycastAll(dest + Vector3.up * .45f, Vector3.down, 1.1f))
+                if (!hit.collider.isTrigger && hit.normal.y > .55f && hit.distance < nearest) nearest = hit.distance;
+            if (nearest == 2) return;
+            dest.y += .45f - nearest;
+            if (Vector3.Distance(dest, eye) <= Range) a.Pos = dest;
+        }
+        internal static bool Watch(Vector3 at, float heading, float tilt)
+        {
+            if (Active || !Ajouts.Drone || PlayerSync.LocalCamera == null ||
+                Vector3.Distance(at, ThirdPerson.EyePosition) > Range) return false;
+            Enter();
+            if (!Active) return false;
+            fixedView = true;
+            pos = at; yaw = heading; pitch = tilt;
+            return true;
+        }
 
         static void Enter()
         {
@@ -122,6 +203,9 @@ namespace MWCoop
 
         static void Exit(bool send)
         {
+            if (controlled >= 0 && actorMoved && Session.IsHost) Staging.Changed(controlled);
+            controlled = -1; actorMoved = false;
+            fixedView = false;
             Active = false;
             if (moved) PutBack();
             if (cam != null) { cam.transform.rotation = eyeSaved; cam.fieldOfView = camFov; }
@@ -274,7 +358,7 @@ namespace MWCoop
         // ---------------------------------------------------------------- viseur (Core.OnGUI)
         public static void Draw()
         {
-            if (!Active) return;
+            if (!Active || fixedView) return;
             float W = Screen.width, H = Screen.height;
             // Logo en haut a gauche (aussi sur la photo).
             Style.Alpha = 0.6f;

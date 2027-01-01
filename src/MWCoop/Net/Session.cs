@@ -307,6 +307,7 @@ namespace MWCoop.Net
             // les siennes ; gardees, un numero pouvait designer un autre son ou emetteur (relecture du 15/10, 3.1).
             KeyTable.ClearReceived();
             Cuffs.Reset();
+            Staging.Reset();
             if (reason.StartsWith("exclu"))   // exclu par l'hote (Admin.Kick) : pas de nouvel essai tout seul
             {
                 Log.Warn("exclu par l'hote");
@@ -389,6 +390,7 @@ namespace MWCoop.Net
                     case Msg.Home: Home.OnMessage(from, r); break;
                     case Msg.Gesture: Gestures.OnMessage(from, r); break;
                     case Msg.Cuffs: if (IsHost || from == hostPeer) Cuffs.Receive(from, r); break;
+                    case Msg.SceneActor: if (!IsHost && from == hostPeer) Staging.Receive(r); break;
                     case Msg.VanPaint: if (!IsHost && from == hostPeer) VanPaint.Receive(r); break;
                     case Msg.Thrown: Drinks.OnMessage(from, r); break;
                     case Msg.Stock: Stock.OnMessage(from, r); break;

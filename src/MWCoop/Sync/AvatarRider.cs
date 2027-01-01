@@ -4,6 +4,19 @@ namespace MWCoop
 {
     public partial class Avatar
     {
+        // Le profil conserve la corpulence choisie, meme pendant la tenue temporaire.
+        internal static string BodyForSkin(string s)
+        {
+            int outfit = Uniforms.Identify(s);
+            return outfit == Uniforms.Rider17 || outfit == Uniforms.Rider27 ? Looks.JuniorBody : Looks.Parse(s).Body;
+        }
+
+        internal bool MatchesBody(string s) { return skin == s || Body == BodyForSkin(s); }
+
+        // Rapport des longueurs d'os de bodymesh_kid et du marcheur (bassin-tete : 60,55 / 70,23 cm).
+        // Seules les translations des clips du marcheur sont a adapter, pas le maillage du jeu.
+        const float JuniorBones = .862f;
+        bool kidMesh;
         bool junior;
         Transform patch;
         static Material compass;
@@ -44,7 +57,6 @@ namespace MWCoop
 
         void RiderGear()
         {
-            if (patch != null && patch.gameObject.activeSelf != junior) patch.gameObject.SetActive(junior);
             if (!junior) return;
             Transform shoulder = Bone("shoulder_left"), elbow = Bone("arm_left");
             if (shoulder == null || elbow == null) return;
@@ -59,12 +71,12 @@ namespace MWCoop
                 go.GetComponent<Renderer>().sharedMaterial = Compass();
                 patch = go.transform;
                 patch.SetParent(Root.transform,false);
-                patch.localScale = new Vector3(.126f,.063f,1);
+                patch.localScale = new Vector3(.126f,.063f,1) * (kidMesh ? JuniorBones : 1f);
             }
             Vector3 up = (shoulder.position - elbow.position).normalized;
             Vector3 inward = Vector3.ProjectOnPlane(Root.transform.right - .52f * Root.transform.forward,up).normalized;
             if (inward.sqrMagnitude < .5f) inward = Root.transform.forward;
-            patch.position = Vector3.Lerp(shoulder.position,elbow.position,.55f) - inward * (.093f * Root.transform.localScale.x);
+            patch.position = Vector3.Lerp(shoulder.position,elbow.position,.55f) - inward * (kidMesh ? .055f : .093f * Root.transform.localScale.x);
             patch.rotation = Quaternion.LookRotation(inward,up);
         }
     }

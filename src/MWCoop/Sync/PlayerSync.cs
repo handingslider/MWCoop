@@ -104,7 +104,7 @@ namespace MWCoop
                     avatars[pi.Id] = a;
                 }
                 if (!want) { RemoveAvatar(pi.Id); continue; }
-                if (a.Body != Looks.Parse(pi.Skin).Body) { RemoveAvatar(pi.Id); continue; }   // autre corps : refait a l'image suivante
+                if (!a.MatchesBody(pi.Skin)) { RemoveAvatar(pi.Id); continue; }   // autre corps : refait a l'image suivante
                 a.Apply(pi);
             }
         }
@@ -319,6 +319,7 @@ namespace MWCoop
             int k = 0;
             Cuffs.Snapshot(p);
             VanPaint.Snapshot(p);
+            Staging.Snapshot(p);
             Interactions.ScheduleSnapshot(p); k++;   // portes, interrupteurs, robinets... : booleens des automates suivis (12 s)
             Settings.ScheduleSnapshot(p); k++;       // reglages des pieces : carbu, allumage, calage, parallelisme... (passe Satsuma 27/10 ; 20 s)
             Fluids.ScheduleSnapshot(p); k++;         // niveaux de tous les liquides (20 s)

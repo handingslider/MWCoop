@@ -363,11 +363,10 @@ namespace MWCoop
 
         static void Pose(Model m, string skin, float yaw, float animTime)
         {
-            string bodyKey = Looks.Parse(skin).Body;
-            if (m.A.Body != bodyKey)   // autre corps : autre modele (son squelette), meme place
+            if (!m.A.MatchesBody(skin))   // autre corps : autre modele (son squelette), meme place
             {
                 Avatar old = m.A;
-                Avatar a = Avatar.CreatePreview(old.Root.name, layer, bodyKey);
+                Avatar a = Avatar.CreatePreview(old.Root.name, layer, Avatar.BodyForSkin(skin));
                 if (a != null) { a.Root.transform.position = old.Root.transform.position; old.Destroy(); m.A = a; m.Skin = null; m.Measured = false; }
             }
             if (m.Skin != skin) { m.A.PreviewSkin(skin); m.Skin = skin; }

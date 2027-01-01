@@ -186,6 +186,9 @@ namespace MWCoop
             public List<SkinnedMeshRenderer> All = new List<SkinnedMeshRenderer>(); }   // tous les PNJ de ce corps (squelettes nommes parfois autrement)
         public class AccInfo { public string Key; public int Kind; public Mesh Mesh; public Material[] Mats; public Vector3 Pos; public Quaternion Rot; public Vector3 Scale; }
 
+        // Le passager de la LAMORE (aussi les deux jeunes du terrain de foot dans MSC).
+        // Reserve aux tenues F4 : ni choix de corpulence, ni export pour le lanceur.
+        internal const string JuniorBody = "bodymesh_kid";
         static Dictionary<string, BodyInfo> bodies;
         static Dictionary<string, AccInfo> accs;
         static List<string> shirts, pants, faces;
@@ -195,6 +198,7 @@ namespace MWCoop
         public static string BodyKey(Mesh m)
         {
             if (m == null) return "";
+            if (m.name == JuniorBody) return JuniorBody;
             string pre = m.name == "bodymesh" ? "" : m.name.Replace("bodymesh_", "").Replace("bodymesh", "") + "-";
             return pre + m.vertexCount + "-" + Mathf.RoundToInt(m.bounds.size.x * 100f);
         }
@@ -241,7 +245,7 @@ namespace MWCoop
                     if (mats[i] == null || mats[i].name.Contains("(Instance)")) continue;
                     (i == 0 ? sh : i == 1 ? pa : fa)[mats[i].name] = true;
                 }
-                if (m.name.Contains("kid") || m.vertexCount < 1200) continue;
+                if (m.vertexCount < 1200 || (m.name.Contains("kid") && m.name != JuniorBody)) continue;
                 string key = BodyKey(m);
                 // (seul son maillage sert : pose sur le squelette de base de l'avatar, Avatar.TemplateFor)
                 BodyInfo b;
@@ -352,7 +356,13 @@ namespace MWCoop
 
         public static BodyInfo Body(string key) { Scan(); BodyInfo b; return !string.IsNullOrEmpty(key) && bodies.TryGetValue(key, out b) && b.Char != null ? b : null; }
         public static AccInfo Acc(string key) { Scan(); AccInfo a; return !string.IsNullOrEmpty(key) && accs.TryGetValue(key, out a) && a.Mesh != null ? a : null; }
-        public static List<string> Bodies() { Scan(); return new List<string>(bodies.Keys); }
+        public static List<string> Bodies()
+        {
+            Scan();
+            var keys = new List<string>(bodies.Keys);
+            keys.Remove(JuniorBody);
+            return keys;
+        }
         public static List<string> Accessories(int kind) { Scan(); var l = new List<string>(); foreach (AccInfo a in accs.Values) if (a.Kind == kind) l.Add(a.Key); l.Sort(); return l; }
         public static List<string> Pants() { Scan(); return pants; }
         public static List<string> Faces() { Scan(); return faces; }
@@ -498,8 +508,7 @@ namespace MWCoop
                     w.Write((uint)l.Count);
                     foreach (string s in l) { Str(w, s); if (!Tenues.Has(s) && SaveTexture(Avatar.FindMaterial(s), done, colors)) yield return null; }   // (offertes : le lanceur lit leur image)
                 }
-                var keys = new List<string>();
-                foreach (string k in bodies.Keys) keys.Add(k);
+                var keys = Bodies();
                 var models = new List<Avatar>();
                 var heads = new List<Matrix4x4>();
                 var skinned = new List<KeyValuePair<Vector3[], Vector3[]>>();

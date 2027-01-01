@@ -82,6 +82,7 @@ namespace MWCoop
         static void Menu()
         {
             if (menuSince < 0) menuSince = Time.realtimeSinceStartup;
+            RoleplayItems.RememberLicence();
             HookMenuButtons();
             if (pending == null) pending = Decide();
             if (pending == null) WhyWaiting();

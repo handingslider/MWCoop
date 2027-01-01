@@ -10,6 +10,11 @@
 -resource:assets\sac\sac-plie.mwm,MWCoop.sac-plie.mwm
 -resource:assets\sac\sac-deplie.mwm,MWCoop.sac-deplie.mwm
 -resource:assets\sac\sac.jpg,MWCoop.sac.jpg
+-resource:assets\roleplay\items.png,MWCoop.roleplay.items.png
+-resource:assets\roleplay\kit.mwm,MWCoop.roleplay.kit.mwm
+-resource:assets\roleplay\radio.mwm,MWCoop.roleplay.radio.mwm
+-resource:assets\roleplay\card.mwm,MWCoop.roleplay.card.mwm
+-resource:assets\roleplay\stop.mwm,MWCoop.roleplay.stop.mwm
 -resource:assets\kauppa\vuokra-msc.jpg,MWCoop.kauppa.vuokra-msc.jpg
 -resource:assets\kauppa\vuokra-mwc.jpg,MWCoop.kauppa.vuokra-mwc.jpg
 -resource:assets\kauppa\enseigne.png,MWCoop.kauppa.enseigne.png

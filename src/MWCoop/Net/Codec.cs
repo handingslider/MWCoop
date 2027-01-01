@@ -153,6 +153,7 @@ namespace MWCoop.Net
         Knob = 52,        // commande tenue d'un vehicule (starter, frein a main) : valeur de celui qui la tient (Knobs)
         Loading = 55,
         Cuffs = 57,       // jeu de rôle : demande à l'hôte, état validé par l'hôte
+        SceneActor = 59, // figurants placés par l’hôte
         VanPaint = 58,    // décoration du fourgon de l'hôte
         Suski = 56,       // canal « monde » generique (nom historique) : sortes 0-3 Suski (pantin, etat, prise, note) ; 10-12 ordinateur partage
                           // (PcShare : utilisateur, proprietaire, image). Un mod de la meme NetVersion qui ne connait pas une sorte l'ignore.

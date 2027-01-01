@@ -42,22 +42,22 @@ namespace MWCoop
             new[] { "Animations", "Roles", "Items", "Stop", "Wave", "Hands up", "Point ahead",
                 "No role", "Mechanic", "Medic", "Police officer", "Taxi driver", "Journalist", "Shopkeeper", "Rally driver",
                 "Put away", "ID card", "Walkie-talkie", "First aid kit", "Stop sign",
-                "Gestures last 6 s · Move to leave a pose", "Shown next to your name for this session",
+                "Gestures last 6 s · Move to leave a pose", "Applies a matching outfit · No role restores your clothes",
                 "Handcuffs and props · Use on foot with empty hands", "Active", "Select" },
             new[] { "Animations", "Rôles", "Objets", "Arrêter", "Saluer", "Mains en l’air", "Montrer du doigt",
                 "Sans rôle", "Mécanicien", "Médecin", "Policier", "Chauffeur de taxi", "Journaliste", "Commerçant", "Pilote de rallye",
                 "Ranger", "Carte d’identité", "Talkie-walkie", "Trousse de secours", "Panneau STOP",
-                "Gestes de 6 s · Marchez pour quitter une pose", "Affiché à côté du pseudo pour cette partie",
+                "Gestes de 6 s · Marchez pour quitter une pose", "Tenue assortie · Sans rôle remet vos vêtements",
                 "Menottes et accessoires · À pied, les mains libres", "Actif", "Choisir" },
             new[] { "Анимации", "Роли", "Предметы", "Остановить", "Помахать рукой", "Руки вверх", "Указать вперёд",
                 "Без роли", "Механик", "Медик", "Полицейский", "Таксист", "Журналист", "Продавец", "Гонщик",
                 "Убрать", "Удостоверение", "Рация", "Аптечка", "Знак «Стоп»",
-                "Жесты длятся 6 с · Движение отменяет позу", "Роль видна рядом с именем до конца игры",
+                "Жесты длятся 6 с · Движение отменяет позу", "Форма по роли · «Без роли» вернёт вашу одежду",
                 "Наручники и реквизит · Пешком, со свободными руками", "Активно", "Выбрать" }
         };
         static string[] Text { get { return labels[Lang.Fr ? 1 : Lang.Ru ? 2 : 0]; } }
-        public static string Title(int page) { return page == 3 ? Cuffs.T("Van", "Fourgon", "Фургон") : Text[page]; }
-        public static string Help(int page) { return Text[20 + page]; }
+        public static string Title(int page) { return page >= 4 ? Staging.Title(page == 5) : page == 3 ? Cuffs.T("Van", "Fourgon", "Фургон") : Text[page]; }
+        public static string Help(int page) { return page >= 4 ? Staging.Help(page == 5) : Text[20 + page]; }
         public static string Label(int page, int row)
         {
             if (page == 0 && row == 4) return Cuffs.T("Kneel", "Se mettre à genoux", "Встать на колени");
@@ -99,7 +99,7 @@ namespace MWCoop
         public static void Choose(int page, int row)
         {
             if (Replay.Depth != 0 || !Session.Active) return;
-            if (page == 1) { role = row; return; }
+            if (page == 1) { role = row; Uniforms.WearRole(row); return; }
             if (row == 0 && Current(page) == 0) return;
             posture = Posture.Standing;
             if (page == 0 && (row == 4 || row == 5))
@@ -116,11 +116,11 @@ namespace MWCoop
     public static partial class Menu
     {
         static int previousTab;
-        const int RolePages = 4;
+        const int RolePages = 6;
         static bool VanTab { get { return tab == tabsFr.Length + 3; } }
         static bool RoleMenu { get { return tab >= tabsFr.Length; } }
         static string TabTitle { get { return RoleMenu ? Roleplay.Title(tab - tabsFr.Length) : tabs[tab]; } }
-        static readonly string[] roleIcons = { "apparence", "joueurs", "voiture", "voiture" };
+        static readonly string[] roleIcons = { "apparence", "joueurs", "voiture", "voiture", "joueurs", "apparence" };
 
         static void RoleRail(Rect r)
         {
@@ -130,7 +130,7 @@ namespace MWCoop
             Style.MenuLabel(title, "Roleplay", 22, Kit.Ink, TextAnchor.MiddleCenter);
             for (int i = 0; i < RolePages; i++)
             {
-                var row = new Rect(x, title.yMax + Style.Px(34 + i * 54), w, Style.Px(46));
+                var row = new Rect(x, title.yMax + Style.Px(12 + i * 48), w, Style.Px(46));
                 bool active = tab == tabsFr.Length + i;
                 if (Kit.Button(row, Roleplay.Title(i), active ? 1 : 0, active && sel < 0, true, roleIcons[i]))
                     SetTab(tabsFr.Length + i);
@@ -139,6 +139,7 @@ namespace MWCoop
 
         static void RoleRows()
         {
+            if (tab >= tabsFr.Length + 4) { StageRows(tab == tabsFr.Length + 5); return; }
             if (VanTab && !Cuffs.Local) { VanRows(); return; }
             int page = tab - tabsFr.Length, current = Roleplay.Current(page);
             if (Cuffs.Local)
@@ -158,7 +159,7 @@ namespace MWCoop
                 UniformRows();
                 Header(Roleplay.Title(1));
             }
-            int count = page == 0 ? 6 : page == 1 ? 8 : 5;
+            int count = page == 0 ? 6 : page == 1 ? Uniforms.PlayerRoles : 5;
             for (int i = 1; i <= count; i++)
             {
                 int row = i % count;
@@ -201,18 +202,12 @@ namespace MWCoop
                 "Haut et pantalon · F5 pour voir la tenue", "Куртка и брюки · F5 для просмотра").Replace("F5", Keys.Label(Keys.View));
             for (int i = 0; i < Uniforms.Count; i++)
             {
-                string name;
-                switch (i)
-                {
-                    case 0: name = Cuffs.T("ТЦК · Field", "ТЦК · Terrain", "ТЦК · Полевая"); break;
-                    case 1: name = Cuffs.T("ТЦК · Winter", "ТЦК · Hiver", "ТЦК · Зимняя"); break;
-                    case Uniforms.Offnik: name = Cuffs.T("Offnik · Tracksuit", "Offnik · Survêtement", "Офник · Спортивный костюм"); break;
-                    case Uniforms.Rider17: name = Cuffs.T("Junior pit biker", "Pilote junior de pit bike", "Малый питбайкер") + " #17 · Stone Island"; break;
-                    default: name = Cuffs.T("Junior pit biker", "Pilote junior de pit bike", "Малый питбайкер") + " #27 · Stone Island"; break;
-                }
+                string name = Uniforms.Name(i);
+                if (i == Uniforms.Offnik) name += Cuffs.T(" · Tracksuit", " · Survêtement", " · Спортивный костюм");
+                if (i == Uniforms.Rider17 || i == Uniforms.Rider27) name += " · Stone Island";
                 if (ActionRow("apparence", name, Roleplay.Status(worn == i), help, true)) Uniforms.Wear(i);
             }
-            if (worn >= 0 && ActionRow("apparence", Cuffs.T("Restore outfit", "Remettre la tenue", "Вернуть одежду"),
+            if (Uniforms.CanRestore && ActionRow("apparence", Cuffs.T("Restore outfit", "Remettre la tenue", "Вернуть одежду"),
                 help, help, true)) Uniforms.Wear(-1);
         }
     }

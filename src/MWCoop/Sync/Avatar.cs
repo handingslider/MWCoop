@@ -236,6 +236,16 @@ namespace MWCoop
                 nb[i] = bonesB[j];
                 nbp[i] = bpB[j];
             }
+            if (key == Looks.JuniorBody)
+            {
+                // Garder les poses de liaison du petit modele : les articulations du marcheur
+                // sont plus eloignees (translations des clips adaptees dans LatePose et PoseStanding).
+                dst.sharedMesh = mv;
+                dst.bones = nb;
+                dst.sharedMaterials = src.sharedMaterials;
+                Log.Info("modele d'avatar junior : " + Recon.Path(src.transform));
+                return null;
+            }
             Mesh m;
             try { m = (Mesh)Object.Instantiate(mv); m.name = mv.name; m.bindposes = nbp; }
             catch (System.Exception e) { return "maillage illisible (" + e.Message + ")"; }
@@ -318,7 +328,7 @@ namespace MWCoop
         {
             if (!BuildTemplate()) return null;
             var a = new Avatar { Player = pi };
-            try { a.Build("MWCoop-Joueur-" + pi.Id, Looks.Parse(pi.Skin).Body); }
+            try { a.Build("MWCoop-Joueur-" + pi.Id, BodyForSkin(pi.Skin)); }
             catch { if (a.Root != null) Object.Destroy(a.Root); throw; }   // (rien ne reste a moitie construit : PlayerSync reessaie)
             Log.Info("avatar cree pour " + pi.Name + " (#" + pi.Id + ")");
             return a;
@@ -351,7 +361,9 @@ namespace MWCoop
             GameObject ch = (GameObject)Object.Instantiate(tpl ?? template);
             ch.name = "Char";
             ch.transform.parent = Root.transform;
-            ch.transform.localPosition = charOffset;
+            junior = Body == Looks.JuniorBody;
+            kidMesh = junior && tpl != null && tpl != template;
+            ch.transform.localPosition = kidMesh ? charOffset * JuniorBones : charOffset;
             ch.transform.localRotation = charRotation;
             ch.transform.localScale = charScale;
             ch.SetActive(true);
@@ -500,19 +512,21 @@ namespace MWCoop
         }
 
         // Debout au repos, a l'instant 'time' (s) du clip : meme pose que l'avatar immobile sans geste.
-        public void PoseStanding(float time)
+        public void PoseStanding(float time, bool walking = false)
         {
             if (anim == null || restBones == null) return;
             for (int i = 0; i < restBones.Length; i++)
                 if (restBones[i] != null) { restBones[i].localRotation = restRot[i]; restBones[i].localPosition = restPos[i]; }
-            SampleClip(anim, "fat_standing", time, false);
+            SampleClip(anim, walking && anim["fat_walk"] != null ? "fat_walk" : "fat_standing", time, false);
             // Bras : le balancement de marche fige au quart du cycle (ArmPlay a l'arret).
-            SampleClip(armR, "marche_d", 0.25f, true);
-            SampleClip(armL, "marche_g", 0.25f, true);
+            SampleClip(armR, "marche_d", walking ? time : .25f, !walking);
+            SampleClip(armL, "marche_g", walking ? time : .25f, !walking);
             anim.transform.localRotation = skelRot;
             anim.transform.localPosition = skelPos;
+            if (kidMesh) foreach (Transform b in restBones) if (b != null) b.localPosition *= JuniorBones;
             ArmDown("shoulder_right", "hand_right", 1f, 1f);
             ArmDown("shoulder_left", "hand_left", -1f, 1f);
+            if (junior) RiderGear();
         }
 
         static void SampleClip(Animation a, string clip, float t, bool normalized)
@@ -801,6 +815,7 @@ namespace MWCoop
                 if (b.localPosition == setPos[i]) b.localPosition = basePos[i];
                 baseRot[i] = b.localRotation;
                 basePos[i] = b.localPosition;
+                if (kidMesh) b.localPosition = basePos[i] * JuniorBones;
             }
             // Os racine (skeleton) : certains clips le tournent (assis : worker1_sitdown) et les autres ne
             // le remettent jamais droit -> apres s'etre assis une fois, l'avatar restait tourne. Toujours
@@ -808,7 +823,7 @@ namespace MWCoop
             if (ForceClip == null || Config.GetInt("Test", "RacineRepos", 1) != 0)
             {
                 anim.transform.localRotation = skelRot;
-                anim.transform.localPosition = skelPos;
+                anim.transform.localPosition = kidMesh ? skelPos * JuniorBones : skelPos;
             }
             FixFacing();
             Helmet((Player.State.Flags & PlayerSync.F_Helmet) != 0);
@@ -2340,8 +2355,8 @@ namespace MWCoop
             crouchDepth = !crouch ? 0f : st.Height > 1.45f ? 0.5f : Mathf.Clamp01((1.4f - st.Height) / 1.1f);
             if (seatCrouch >= 0f && crouch) crouchDepth = seatCrouch;   // (place debout de la cabine du tracteur)
             sitting = sit || crouch;
-            // Taille visuelle uniquement, les poses ancrées au véhicule gardent leurs dimensions.
-            Root.transform.localScale = Vector3.one * (junior && !inCar && !sit && !sleep && !down ? .81f : 1f);
+            // Ancienne reduction uniquement en repli si le jeu ne fournit pas bodymesh_kid.
+            if (junior && !kidMesh) Root.transform.localScale = Vector3.one * (!inCar && !sit && !sleep && !down ? .81f : 1f);
             // Dans un vehicule : la place dans la voiture, reposee en fin d'image (LatePose) sur la voiture deja deplacee.
             riding = inCar && vehicleT != null;
             if (riding) { rideLocalPos = vehicleT.InverseTransformPoint(Root.transform.position); rideLocalRot = Quaternion.Inverse(vehicleT.rotation) * Root.transform.rotation; }
@@ -2675,8 +2690,6 @@ namespace MWCoop
         void ApplyMaterial()
         {
             Looks.Look look = Looks.Parse(skin);
-            int outfit = Uniforms.Identify(look.Shirt);
-            junior = outfit == Uniforms.Rider17 || outfit == Uniforms.Rider27;
             Material m = FindMaterial(look.Shirt) ?? baseMat ?? body.sharedMaterial;
             baseMat = m;
             if (clothMat != null) { Object.Destroy(clothMat); clothMat = null; }
@@ -2702,7 +2715,8 @@ namespace MWCoop
             Material[] arr = body.sharedMaterials;
             if (arr.Length > 0 && m != null) arr[0] = m;
             if (arr.Length > 1) arr[1] = FindMaterial(look.Pants) ?? (defMats != null && defMats.Length > 1 ? defMats[1] : arr[1]);
-            if (arr.Length > 2) arr[2] = FindMaterial(look.Face) ?? (defMats != null && defMats.Length > 2 ? defMats[2] : arr[2]);
+            // Garder le visage du jeune PNJ, sans toucher au visage enregistre du joueur.
+            if (!kidMesh && arr.Length > 2) arr[2] = FindMaterial(look.Face) ?? (defMats != null && defMats.Length > 2 ? defMats[2] : arr[2]);
             body.sharedMaterials = arr;
             Accessories(look);
         }
@@ -3091,6 +3105,7 @@ namespace MWCoop
 
         public void Destroy()
         {
+            if (cardTexture != null) Object.Destroy(cardTexture);
             if (Root != null) Object.Destroy(Root);
             Root = null;
             if (clothMat != null) Object.Destroy(clothMat);

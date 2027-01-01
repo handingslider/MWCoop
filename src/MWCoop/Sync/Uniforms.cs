@@ -12,9 +12,73 @@ namespace MWCoop
         static readonly string[] prefixes = System.Array.ConvertAll(shirts, s => s + "|");
         static readonly Material[] cache = new Material[shirts.Length * 2];
         public static int Count { get { return shirts.Length; } }
-        static string oldShirt, oldPants;
+        // Les huit premiers indices restent ceux des trois bits de Gestures.
+        internal const int PlayerRoles = 8;
+        internal static int ActorRoles { get { return PlayerRoles + Count; } }
+        static Looks.Look original;
+        internal static bool CanRestore { get { return original != null || Current >= 0; } }
+
+        internal static string Name(int index)
+        {
+            switch (index)
+            {
+                case 0: return Cuffs.T("ТЦК · Field", "ТЦК · Terrain", "ТЦК · Полевая");
+                case 1: return Cuffs.T("ТЦК · Winter", "ТЦК · Hiver", "ТЦК · Зимняя");
+                case Offnik: return Cuffs.T("Offnik", "Offnik", "Офник");
+                default: return Cuffs.T("Junior pit biker", "Pilote junior de pit bike", "Малый питбайкер") + (index == Rider17 ? " #17" : " #27");
+            }
+        }
+
+        internal static string RoleName(int role)
+        {
+            return role < PlayerRoles ? Roleplay.Label(1, role) : Name(role - PlayerRoles);
+        }
+
+        // Même vestiaire pour le joueur et les figurants. Visage, corps et cheveux restent personnalisables.
+        internal static string Dress(string skin, int role, Looks.Look saved)
+        {
+            var l = Looks.Parse(skin);
+            l.Hat = l.Glasses = "";
+            switch (role)
+            {
+                case 0:
+                    if (saved == null) return skin;
+                    l.Shirt = saved.Shirt; l.Pants = saved.Pants; l.Hat = saved.Hat; l.Glasses = saved.Glasses;
+                    break;
+                case 1: // mécanicien
+                    l.Shirt = "char_shirt22"; l.Pants = Game.Msc ? "char_pants02" : "char_pants09";
+                    l.Hat = "gifu_hat@char_shirt03";
+                    break;
+                case 2: // médecin
+                    l.Shirt = Game.Msc ? "char_shirt12" : "char_shirt28"; l.Pants = "char_pants06";
+                    l.Glasses = "eye_glasses@glass";
+                    break;
+                case 3:
+                    l.Shirt = "cop_shirt"; l.Pants = "cop_pants"; l.Hat = "cop_hat@cop_shirt";
+                    break;
+                case 4: // chauffeur
+                    l.Shirt = "char_shirt20"; l.Pants = Game.Msc ? "char_pants08" : "char_pants10";
+                    l.Hat = "busdriver_hat@char_shirt20";
+                    break;
+                case 5: // journaliste
+                    l.Shirt = "char_shirt10"; l.Pants = "char_pants04"; l.Glasses = "eye_glasses2@glass";
+                    break;
+                case 6:
+                    l.Shirt = "char_shirt02"; l.Pants = "char_pants01"; l.Hat = "teimo_hat@char_shirt02";
+                    break;
+                case 7:
+                    l.Shirt = "rally_shirt"; l.Pants = "rally_pants"; l.Hat = "npc_helmet@ATLAS_HOME";
+                    break;
+                default:
+                    int id = role - PlayerRoles;
+                    l.Shirt = shirts[id]; l.Pants = pants[id];
+                    break;
+            }
+            return Looks.Compose(l);
+        }
 
         public static int Current { get { return Identify(Session.Me.Skin); } }
+        internal static int IdentifyPants(string name) { return System.Array.IndexOf(pants, name); }
         public static int Identify(string s)
         {
             if (string.IsNullOrEmpty(s) || !s.StartsWith("rp_", System.StringComparison.Ordinal)) return -1;
@@ -25,12 +89,23 @@ namespace MWCoop
 
         public static void Wear(int index)
         {
-            if (!Session.Active || Replay.Depth != 0 || index < -1 || index >= Count || index == Current) return;
-            Looks.Look look = Looks.Parse(Session.Me.Skin);
-            if (Current < 0) { oldShirt = look.Shirt; oldPants = look.Pants; }
-            look.Shirt = index < 0 ? oldShirt ?? Looks.DefaultShirt : shirts[index];
-            look.Pants = index < 0 ? oldPants ?? "" : pants[index];
-            Session.Me.Skin = Looks.Compose(look);
+            if (index < -1 || index >= Count) return;
+            WearRole(index < 0 ? 0 : PlayerRoles + index);
+        }
+
+        internal static void WearRole(int role)
+        {
+            if (!Session.Active || Session.Me == null || Replay.Depth != 0 || role < 0 || role >= ActorRoles) return;
+            string skin = Session.Me.Skin;
+            if (original == null)
+            {
+                if (role == 0 && Current < 0) return;
+                original = Looks.Parse(Current < 0 ? skin : Looks.FromConfig());
+            }
+            string next = Dress(skin, role, original);
+            if (role == 0) original = null;
+            if (skin == next) return;
+            Session.Me.Skin = next;
             Session.SendProfile();
         }
 
